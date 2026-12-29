@@ -4204,11 +4204,12 @@ var qrcode = function() {
     // 大水立刻到（log.flood.now）：先演決水和被沖走的部隊，之後整回合都用決水後的地圖
     const sweptNow = log.flood && log.flood.now ? log.flood.swept : [];
     let floodT = 0, floodDone = false;
+    const hit = {};
     const frame = (t, stage2, extra = {}) => {
       if (floodDone && log.map1) extra = { map: log.map1, ...extra };
       const units = ids.map((id) => {
         const u = { ...pre[id], face: face(id) };
-        if (sweptNow.includes(id)) return { ...u, raw: true, alpha: floodDone ? 0 : 1 - floodT };
+        if (sweptNow.includes(id)) { const h = hit[id], e = floodDone ? 1 : h ? Math.min(1, Math.max(0, (floodT - h.k) / 0.2)) : 0; return { ...u, x: u.x + (h ? h.dx : 0) * e, y: u.y + (h ? h.dy : 0) * e, raw: true, alpha: 1 - e }; }
         let x = u.x, y = u.y;
         const p1 = post[id] && post[id].alive ? post[id] : null, o0 = engOff(pre[id]), o1 = p1 ? engOff(p1) : o0;
         const s0 = pre[id].eng ? ENG_SC : 1, s1 = p1 ? p1.eng ? ENG_SC : 1 : s0;
@@ -4265,20 +4266,28 @@ var qrcode = function() {
     const arrows3 = arrows2.concat(Object.values(rt).filter((m) => m.retreat).map((m) => ({ from: m.from, to: m.to, col: col(m.id), w: 6, op: 0.35, s0: 0, e0: 50 })));
     for (const m of Object.values(mv)) arrows.push({ from: m.from, to: m.to, col: col(m.id), w: 6, op: 0.35, s0: 0, e0: 50 });
     if (log.flood && log.flood.now) {
-      const fb = [{ x: 2, y: rvRow(base.map, 2), top: true, text: `${WHO(log.flood.by)}在上游決水！大水沖下來`, col: "#12426b" }];
-      for (const id of log.flood.swept) if (pre[id] && pre[id].alive) fb.push({ x: pre[id].x, y: pre[id].y, below: true, text: "被大水沖走", col: "#12426b" });
+      const FA = (x, y) => window.__cw && window.__cw.floodAt ? window.__cw.floodAt(x, y) : { k: 0.5, dx: 0, dy: 0 };
+      for (const id of sweptNow) if (pre[id] && pre[id].alive) hit[id] = FA(pre[id].x, pre[id].y);
       const lost = log.flood.swept.filter((id) => !(pre[id] && pre[id].alive));
-      if (lost.length) fb.push({ x: 2, y: rvRow(base.map, 2), below: true, text: `${lost.map(uname).join("、")}被大水沖走`, col: "#12426b" });
-      for (const id of log.flood.cut || []) if (pre[id] && pre[id].alive) fb.push({ x: pre[id].x, y: pre[id].y, below: true, text: "退路被大水切斷", col: "#7a1f1f" });
-      else if (!log.flood.swept.length) fb.push({ x: 2, y: rvRow(base.map, 2), below: true, text: "這時候水裡沒有部隊", col: "#6b5d3a" });
-      frame(0, 0, { badges: fb });
-      await wait(1500, ctl);
-      await tween(800, (t) => {
+      const fbAt = (k) => {
+        const fb = [{ x: 2, y: rvRow(base.map, 2), top: true, text: `${WHO(log.flood.by)}在上游決水！${k > 0 ? "大水沖下來" : ""}`, col: "#12426b" }];
+        for (const id of Object.keys(hit)) if (k >= hit[id].k) fb.push({ x: pre[id].x, y: pre[id].y, below: true, text: "被大水沖走", col: "#12426b" });
+        if (k >= 1) {
+          if (lost.length) fb.push({ x: 2, y: rvRow(base.map, 2), below: true, text: `${lost.map(uname).join("、")}被大水沖走`, col: "#12426b" });
+          for (const id of log.flood.cut || []) if (pre[id] && pre[id].alive) fb.push({ x: pre[id].x, y: pre[id].y, below: true, text: "退路被大水切斷", col: "#7a1f1f" });
+          if (!log.flood.swept.length) fb.push({ x: 2, y: rvRow(base.map, 2), below: true, text: "這時候水裡沒有部隊", col: "#6b5d3a" });
+        }
+        return fb;
+      };
+      frame(0, 0, { badges: fbAt(0) });
+      await wait(1000, ctl);
+      await tween(4200, (t) => {
         floodT = t;
-        frame(0, 0, { badges: fb, map: log.map1 || base.map });
+        frame(0, 0, { badges: fbAt(Math.min(t, 0.999)), floodK: t });
       }, ctl);
       floodDone = true;
-      await wait(900, ctl);
+      frame(0, 0, { badges: fbAt(1) });
+      await wait(2200, ctl);
     }
     frame(0, 0, { arrows });
     await wait(500, ctl);
@@ -4614,7 +4623,7 @@ var qrcode = function() {
       const root = new T.Group(), dyn = new T.Group(); scene.add(root); scene.add(dyn);
       let W = 1, H = 1, cover = { x: 0, y: 0 };
       let waterMesh = null, sun = null, flags = [], waterLevel = 0, waterTarget = 0, waterKind = "norm";
-      let damGrp = null, fogMesh = null, fordMarks = [], waves = [], wave = null, sky = null, shHalf = 0;
+      let damGrp = null, fogMesh = null, fordMarks = [], floodMesh = null, surge = null, floodAmt = 0, burst = null, sky = null, shHalf = 0;
       const COL = { blue: 0x2c5892, red: 0xa5301f, ok: 0x4f9a5a, or: 0xe08a1e, grid: 0xfff1cc, fogc: 0x15120c, fogOp: 0.66, water: 0x33595a, low: 0x6f8c7c, flood: 0x6c6042 };
       const CSS = { bg: "#17140d", card: "rgba(36,29,18,.86)", ink: "#f6eedb", mut: "#c7ba98", line: "rgba(246,238,219,.24)", line2: "rgba(246,238,219,.42)", btn: "rgba(70,58,38,.9)", soft: "rgba(246,238,219,.09)", hl: "#e0aa3e", hlink: "#1d1608", bar: "rgba(22,18,11,.9)", chip: "rgba(246,238,219,.16)", blue: "#3b6ea8", red: "#b0452f", ok: "#4f9a5a", or: "#e08a1e", veil: "rgba(20,16,9,.55)", font: '"Noto Serif TC","Songti TC","PMingLiU",serif' };
       const SUN = new T.Vector3(-0.62, 0.48, 0.38).normalize();
@@ -4739,8 +4748,15 @@ var qrcode = function() {
         const r = rnd(41), st = [];
         for (const [fx, fy] of FORDS) for (let i = 0; i < 26; i++) { const x = wx(fx) + (r() - 0.5) * 16, z = wz(fy) + (r() - 0.5) * 15; st.push([x, heightAt(x, z) - 0.1, z, r() * 6, 0.35 + r() * 0.6, 0.3, 0.35 + r() * 0.6]); }
         inst(new T.DodecahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: L(0x9d957f), roughness: 1, flatShading: true }), st, { shadow: false, receive: true });
-        // 決水時的浪頭：兩段河各一道
-        waves = [1, -1].map((sg) => { const m = new T.Mesh(new T.PlaneGeometry(14, 26, 1, 1).rotateX(-Math.PI / 2), flatUI(0xffffff, { opacity: 0 })); m.visible = false; m.userData.sg = sg; root.add(m); return m; });
+        // 決水時的大水：一張鋪在河谷上的水面。洪峰從泉眼往下游推，推到哪裡、水就漲到哪裡；浪頭隆起、帶白沫，後面是翻滾的濁流
+        { const x0 = -264, x1 = 264, z0 = -104, z1 = 104, st = 2.4, nx = Math.round((x1 - x0) / st), nz = Math.round((z1 - z0) / st), pos = [], as = [], af = [], idx = [];
+          for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = lerp2(x0, x1, i / nx), z = lerp2(z0, z1, j / nz), rv = river(x, z), near = rv.d < 70, s = near ? rv.s : 1e5, dn = near ? rv.d / Math.max(1, rv.w) : 9; let fx2 = 0, fz2 = 0, lat = 0; if (near) { const p = armP(s, rv.sg); fx2 = p[3]; fz2 = p[4]; lat = (z - p[1]) * fx2 - (x - p[0]) * fz2; } pos.push(x, 0, z); as.push(s, dn, lat); af.push(fx2, fz2); }
+          for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+          const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("aS", new T.Float32BufferAttribute(as, 3)); g.setIndex(idx);
+          floodMesh = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFront: { value: -1e6 }, uAmt: { value: 0 }, uBase: { value: 0 }, uTop: { value: WL.flood + 0.06 }, uT: { value: 0 } },
+            vertexShader: "attribute vec3 aS; uniform float uFront,uAmt,uBase,uTop,uT; varying float vK; varying float vC; varying vec2 vQ; void main(){ float rel=uFront-aS.x; float k=smoothstep(-2.0,9.0,rel)*uAmt; float c=exp(-pow((rel-3.0)/4.2,2.0))*uAmt; vec3 p=position; p.y=mix(uBase-0.3,uTop,k)+c*1.5+k*0.1*sin(aS.x*0.33-uT*5.0)+k*0.05*sin(aS.z*0.9+uT*3.0); vK=k; vC=c; vQ=vec2(aS.x,aS.z); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }",
+            fragmentShader: "uniform float uT; varying float vK; varying float vC; varying vec2 vQ; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y); } void main(){ if(vK<0.02&&vC<0.02) discard; vec2 q=vec2(vQ.x-uT*9.0,vQ.y); float a=n(q*vec2(0.09,0.22))*0.6+n(q*vec2(0.27,0.6)+7.0)*0.4; float st=smoothstep(0.56,0.86,n(vec2(vQ.x*0.06-uT*1.5,vQ.y*0.75))); float fo=n(q*vec2(0.45,0.9)+3.0); vec3 col=mix(vec3(0.35,0.29,0.18),vec3(0.57,0.49,0.34),a); float foam=clamp(pow(vC,1.4)*(0.5+0.75*fo)+st*0.3*vK,0.0,1.0); col=mix(col,vec3(0.93,0.91,0.84),foam); gl_FragColor=vec4(col,min(1.0,0.95*smoothstep(0.02,0.22,vK)+vC*0.9)); }" }));
+          floodMesh.visible = false; floodMesh.frustumCulled = false; floodMesh.renderOrder = 3; root.add(floodMesh); }
       }
       function pathPts(fn, a, b, step = 2.5, lift = 0.3) { const out = [], n = Math.max(2, Math.round(Math.abs(b - a) / step)); for (let i = 0; i <= n; i++) { const p = fn(lerp2(a, b, i / n)); out.push(new T.Vector3(p[0], groundY(p[0], p[1]) + lift, p[1])); } return out; }
       function ribbon(pts, width, material) { const n = pts.length, pos = new Float32Array(n * 6), idx = [];
@@ -4819,12 +4835,17 @@ var qrcode = function() {
         for (const [mx, my] of MUDS) for (let i = 0; i < 11; i++) { const a = r() * TAU, q = Math.sqrt(r()) * 10, x = wx(mx) + Math.cos(a) * q, z = wz(my) + Math.sin(a) * q; pl.push([x, groundY(x, z) + 0.07, z, r() * 6, 1 + r() * 1.8, 1, 0.7 + r() * 1.2]); }
         inst(pg, new T.MeshStandardMaterial({ color: L(0x4d4a3a), roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), pl, { shadow: false, receive: true });
       }
-      const DAM_S = 8;
+      const DAM_S = 8, SURGE_A = 2, SURGE_B = 104, SURGE_V = 24, SURGE_END = 290;
       function buildDam() { // 兩個泉眼出口的沙囊：築到一半放一半，築成全放
         damGrp = new T.Group(); const d = [], r = rnd(3), p = armP(DAM_S, 1), nx = -p[4], nz = p[3], ry = -Math.atan2(nz, nx);
         for (let row = 0; row < 4; row++) for (let i = 0; i < 7 - row; i++) for (const sg of [1, -1]) { const o = (i - (6 - row) / 2) * 1.3, x = p[0] - HX + nx * o, z = p[1] - HZ + nz * o;
           d.push([HX + sg * x + (r() - 0.5) * 0.3, -0.8 + row * 0.6, HZ + sg * z + (r() - 0.5) * 0.3, ry + (r() - 0.5) * 0.3, 0.95, 0.42, 0.62]); }
-        const im = inst(new T.SphereGeometry(1, 8, 6), new T.MeshStandardMaterial({ color: L(0xb59c6a), roughness: 1 }), d, { parent: damGrp }); damGrp.userData.im = im; damGrp.userData.n = d.length; damGrp.visible = false; root.add(damGrp); }
+        const im = inst(new T.SphereGeometry(1, 8, 6), new T.MeshStandardMaterial({ color: L(0xb59c6a), roughness: 1 }), d, { parent: damGrp }); damGrp.userData.im = im; damGrp.userData.n = d.length; damGrp.userData.d = d; damGrp.userData.rr = d.map(() => r()); damGrp.visible = false; root.add(damGrp); }
+      // 沙囊被大水沖散（k：0 還在原位，1 沖走不見）；k = 0 就是放回原位
+      function damBags(k) { const im = damGrp.userData.im, D = damGrp.userData.d, R = damGrp.userData.rr;
+        for (let i = 0; i < D.length; i++) { const p = D[i], sg = i % 2 ? -1 : 1, f = armP(DAM_S, sg), e = clamp((k - R[i] * 0.3) / 0.7, 0, 1), dist = e * e * (16 + 22 * R[i]);
+          dObj.position.set(p[0] + f[3] * dist, p[1] + Math.sin(e * Math.PI) * 1.6 - e * 1.4, p[2] + f[4] * dist); dObj.rotation.set(e * 5 * R[i], p[3] + e * 3, e * 4 * (R[i] - 0.5)); const sc = 1 - e; dObj.scale.set(p[4] * sc, p[5] * sc, p[6] * sc); dObj.updateMatrix(); im.setMatrixAt(i, dObj.matrix); }
+        im.instanceMatrix.needsUpdate = true; damGrp.userData.gone = k >= 1; }
       function buildFog() { // 看不到的地方罩一層暗色
         const nx = 40, nz = 50, x0 = -74, x1 = 74, z0 = -90, z1 = 90, pos = [], al = [], idx = [];
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = lerp2(x0, x1, i / nx), z = lerp2(z0, z1, j / nz); pos.push(x, Math.max(groundY(x, z), WL.flood) + 0.6, z); al.push(0); }
@@ -5060,13 +5081,14 @@ var qrcode = function() {
         for (const [mx, my] of MUDS) add("泥淖", wx(mx), wz(my) + 11, 2, "", "mud");
         for (const sg of [1, -1]) { const p = armP(94, sg); add("澄水", p[0], p[1], 2, "big", "river"); }
         add("泉山", HX, HZ - 4, 21, "big", "mount"); add("藍軍大營", 0, CAMPZ, 17, "big", "camp"); add("紅軍大營", 0, -CAMPZ, 17, "big", "camp"); }
-      function setWater(kind, now) { waterKind = kind; waterTarget = WL[kind]; if (now) waterLevel = waterTarget;
-        if (waterMesh) { waterMesh.material.color.copy(L(kind === "flood" ? COL.flood : kind === "low" ? COL.low : COL.water)); waterMesh.material.opacity = kind === "flood" ? 0.95 : 0.8; }
+      function setWater(kind, now) { waterKind = kind; if (now) { surge = null; floodAmt = kind === "flood" ? 1 : 0; }
+        if (!(kind === "flood" && surge)) { waterTarget = WL[kind]; if (now) waterLevel = waterTarget;
+          if (waterMesh) { waterMesh.material.color.copy(L(kind === "flood" ? COL.flood : kind === "low" ? COL.low : COL.water)); waterMesh.material.opacity = kind === "flood" ? 0.95 : 0.8; } }
         for (const p of places) if (p.tag === "ford" || p.tag === "deep") { const t = kind === "flood" ? "大水" : kind === "low" ? (p.tag === "deep" ? "水淺" : "渡口") : p.text; if (p.el.textContent !== t) p.el.textContent = t; } }
       let damPiling = false;
       function setTerrain(map) { const rv = map && map.river || {}, kind = rv.flood ? "flood" : rv.low ? "low" : "norm";
-        if (kind !== waterKind) { if (kind === "flood") wave = { t: 0 }; setWater(kind); }
-        const built = !!rv.built; damGrp.visible = built || !!damPiling; damGrp.userData.im.count = built ? damGrp.userData.n : Math.round(damGrp.userData.n * 0.45); }
+        if (kind !== waterKind) { if (kind === "flood") { if (surge) surge.go = true; else floodAmt = 1; } else if (surge && !surge.ext) surge = null; setWater(kind); }
+        const built = !!rv.built; damGrp.visible = (built || !!damPiling) && !damGrp.userData.gone; damGrp.userData.im.count = built ? damGrp.userData.n : Math.round(damGrp.userData.n * 0.45); }
 
       // ---------- 鏡頭 ----------
       const cam = { tx: 0, tz: 0, yaw: 0, pitch: 0.95, dist: 230 }, home2 = { tx: 0, tz: 0, yaw: 0, pitch: 0.95, dist: 230 }, view = { flip: false, me: null };
@@ -5171,8 +5193,14 @@ var qrcode = function() {
         // 水位、浪頭
         if (Math.abs(waterLevel - waterTarget) > 0.005) { waterLevel += clamp(waterTarget - waterLevel, -dt * 1.4, dt * 1.4); for (const id of Object.keys(G)) G[id].pk = ""; if (cine) { const f = view.flip; view.flip = false; syncUnits(DEMO); view.flip = f; } else if (demoOn) syncUnits(demoOn); else if (lastO && !playing) syncUnits(lastO); }
         waterMesh.position.y = waterLevel; rippleTex.offset.x += dt * 0.03; rippleTex.offset.y += dt * 0.008;
-        for (const f of fordMarks) { f.position.y = waterLevel + 0.08; f.material.opacity = 0.15 * (waterKind === "flood" ? 0.15 : 1) * (0.85 + 0.15 * Math.sin(t * 2 + f.position.x)); }
-        if (wave) { wave.t += dt / 2.6; const k = clamp(wave.t, 0, 1); for (const m of waves) { const p = armP(lerp2(DAM_S, 210, k), m.userData.sg); m.visible = wave.t < 1; m.position.set(p[0], waterLevel + 0.25, p[1]); m.rotation.y = -Math.atan2(p[4], p[3]); m.scale.set(1, 1, 0.35 + p[2] / 7); m.material.opacity = 0.85 * Math.sin(Math.PI * k); } if (wave.t >= 1) wave = null; }
+        for (const f of fordMarks) { f.position.y = waterLevel + 0.08; f.material.opacity = 0.15 * (1 - floodAmt) * (0.85 + 0.15 * Math.sin(t * 2 + f.position.x)); }
+        if (surge) { if (!surge.ext || surge.go) surge.s += dt * SURGE_V;
+          surge.pt = (surge.pt || 0) + dt; let np = 0; while (surge.pt > 0.03 && np++ < 3) { surge.pt -= 0.03; if (surge.s < 240) for (const sg of [1, -1]) { const p = armP(Math.max(0, surge.s - 4 + Math.random() * 4), sg), o = (Math.random() - 0.5) * 2 * (p[2] + 1.5); puff(p[0] - p[4] * o, WL.flood + 0.9 + Math.random() * 1.2, p[1] + p[3] * o, 2.8 + Math.random() * 2.6, 0.45 + Math.random() * 0.45, 1, 3 + Math.random() * 4); } }
+          if (surge.pt > 0.03) surge.pt = 0;
+          if (surge.s > SURGE_END) { surge = null; if (waterKind === "flood") setWater("flood"); } }
+        if (burst) { burst.t += dt; damBags(Math.min(1, burst.t / 1.5)); if (burst.t < 0.5) for (const sg of [1, -1]) { const p = armP(DAM_S + Math.random() * 4, sg); puff(p[0] + (Math.random() - 0.5) * 5, 1 + Math.random() * 2, p[1] + (Math.random() - 0.5) * 5, 3.5 + Math.random() * 3, 0.6 + Math.random() * 0.5, 1, 5 + Math.random() * 5); } if (burst.t >= 1.5) burst = null; }
+        { const on = !!surge || waterKind === "flood"; floodAmt += clamp((on ? 1 : 0) - floodAmt, -dt / 1.6, dt / 0.2); floodMesh.visible = floodAmt > 0.004;
+          if (floodMesh.visible) { const u = floodMesh.material.uniforms; u.uFront.value = surge ? surge.s : 1e6; u.uAmt.value = floodAmt; u.uBase.value = waterLevel; u.uT.value = t % 120; } }
         // 旗：風一陣一陣吹，旗面從桿子往外越飄越大，旗尾往下垂；垂掛的帥旗下襬來回擺
         for (const g of flags) { const pa = g.attributes.position, ud = g.userData, b = ud.base, gust = 0.74 + 0.26 * Math.sin(t * 0.9 + ud.ph) + 0.13 * Math.sin(t * 2.3 + ud.ph * 2), sc = ud.w / 3;
           if (ud.hang) for (let i = 0; i < pa.count; i++) { const x = b[i * 3], y = b[i * 3 + 1], k = (ud.h / 2 - y) / ud.h; pa.setXYZ(i, x + k * k * 0.22 * gust * Math.sin(t * 1.9 + ud.ph), y, gust * k * (0.4 * Math.sin(y * 1.4 + t * 3.4 + ud.ph) + 0.13 * Math.sin(y * 3.1 + t * 6.1 + x * 2))); }
@@ -5193,6 +5221,8 @@ var qrcode = function() {
         draw(o) {
           lastO = o; const flip = !!o.flip; if (flip !== view.flip) { view.flip = flip; fit(); resetCam(); }
           if (cine) return;
+          if (o.floodK != null) { if (!surge || !surge.ext) { surge = { s: SURGE_A, ext: true }; burst = { t: 0 }; } if (!surge.go) surge.s = lerp2(SURGE_A, SURGE_B, clamp(o.floodK, 0, 1)); }
+          else if (!surge && !burst && damGrp.userData.gone && !(o.map && o.map.river && o.map.river.flood)) damBags(0);
           damPiling = (o.units || []).some((u) => u.piling); setTerrain(o.map);
           if (!demoOn) syncUnits(o); setArrows(o.arrows); setOpts(o.opts); setBadges(o.badges, flip); setGhosts(o.ghosts); setFog(o.vis || null);
         },
@@ -5202,13 +5232,15 @@ var qrcode = function() {
         zoom(k) { cam.dist = clamp(cam.dist * k, DMIN, DMAX()); },
         tags(v) { tagsOn = v === void 0 ? !tagsOn : v; return tagsOn; },
         onTap(f) { onTap = f; },
+        // 洪峰沖到 (x, y) 這一點的時刻（0～1，對應腳本的 floodK），以及那裡往下游的方向（換算成格子）
+        floodAt(x, y) { const rv = river(wx(x), wz(y)), s = rv.s, p = armP(s, rv.sg); return { k: clamp((s + 3 - SURGE_A) / (SURGE_B - SURGE_A), 0, 0.97), dx: p[3] * 30 / CS, dy: -p[4] * 30 / RS }; },
         // 把一回合演出來：沿用平面版的演出腳本（同一套時間、標示），每一格改畫到立體場景上
         async play(last, post, base = {}, ctl) { playing = true; try { await playRound3({ draw: (o) => api.draw(o) }, last, post, base, ctl); } finally { playing = false; }
           api.draw({ ...base, map: last.log.map1 || base.map, units: Object.values(post).filter((u) => u.alive) }); },
         intro: startCine, demo(v) { demoOn = !v ? null : v === "fight" ? DEMOF : typeof v === "object" ? { map: MAP, units: v } : DEMO; if (demoOn) syncUnits(demoOn); else if (lastO) syncUnits(lastO); },
         // 檢查動作用：walk＝原地踏步跑，fight＝交戰，其他＝停
         act(m) { for (const id of Object.keys(G)) { G[id].act = m === "walk" ? "walk" : null; if (m === "fight") G[id].fight = { BL: "RR", RR: "BL", BM: "RM", RM: "BM", BR: "RL", RL: "BR" }[id]; else if (m !== "walk") G[id].fight = null; } },
-        _dbg: () => ({ fogVisible: fogMesh.visible, fogKey, cine: cine && cine.t, W, H, cover, cam: { ...cam }, home: { ...home2 }, water: waterLevel, qual, units: Object.keys(G).map((id) => [id, G[id].show, G[id].n]), perf, progs: renderer.info.programs.filter((p) => p.diagnostics).map((p) => [p.name, p.diagnostics.programLog, p.diagnostics.vertexShader.log, p.diagnostics.fragmentShader.log]), dvis: [dustPts.visible, dustPts.parent === dyn, dyn.visible, dustPts.geometry.attributes.position.count], dust: [Array.from({ length: NP }, (_, i) => fx.v[i * 6 + 3] > 0 ? 1 : 0).reduce((a, b) => a + b, 0), fx.arr.filter((a) => a.on).length, dustPts.material.uniforms.uK.value, Array.from(dustPts.geometry.attributes.aS.array.slice(0, 9)).map((v) => +v.toFixed(2)), Array.from(dustPts.geometry.attributes.position.array.slice(0, 6)).map((v) => +v.toFixed(1))], tri: renderer.info.render.triangles, calls: renderer.info.render.calls }),
+        _dbg: () => ({ surge: surge && +surge.s.toFixed(1), floodAmt: +floodAmt.toFixed(2), wk: waterKind, fogVisible: fogMesh.visible, fogKey, cine: cine && cine.t, W, H, cover, cam: { ...cam }, home: { ...home2 }, water: waterLevel, qual, units: Object.keys(G).map((id) => [id, G[id].show, G[id].n]), perf, progs: renderer.info.programs.filter((p) => p.diagnostics).map((p) => [p.name, p.diagnostics.programLog, p.diagnostics.vertexShader.log, p.diagnostics.fragmentShader.log]), dvis: [dustPts.visible, dustPts.parent === dyn, dyn.visible, dustPts.geometry.attributes.position.count], dust: [Array.from({ length: NP }, (_, i) => fx.v[i * 6 + 3] > 0 ? 1 : 0).reduce((a, b) => a + b, 0), fx.arr.filter((a) => a.on).length, dustPts.material.uniforms.uK.value, Array.from(dustPts.geometry.attributes.aS.array.slice(0, 9)).map((v) => +v.toFixed(2)), Array.from(dustPts.geometry.attributes.position.array.slice(0, 6)).map((v) => +v.toFixed(1))], tri: renderer.info.render.triangles, calls: renderer.info.render.calls }),
         destroy() { alive = false; renderer.dispose(); host.innerHTML = ""; }
       };
       // 開機
@@ -5219,6 +5251,8 @@ var qrcode = function() {
       if (hp.cam) { const a = String(hp.cam).split(",").map(Number); Object.assign(cam, { tx: a[0], tz: a[1], yaw: a[2], pitch: a[3], dist: a[4] }); camLock = true; }
       if (hp.demo) api.demo(hp.demo); if (hp.act) api.act(hp.act);
       if (hp.tags === "0") tagsOn = false;
+      // 檢查決水畫面用：#flood=0.4 把洪峰停在四成的位置；#flood=go 從頭沖一次
+      if (hp.flood !== undefined) { damGrp.visible = true; if (hp.flood === "go") { surge = { s: SURGE_A }; burst = { t: 0 }; } else { surge = { s: lerp2(SURGE_A, SURGE_B, +hp.flood), ext: true }; damBags(1); } }
       if (hp.ui === "0") { const st = document.createElement("style"); st.textContent = "#panel,.cwtool,#top,header{display:none!important}"; document.head.appendChild(st); }
       requestAnimationFrame(tick);
       const atHome = !new URLSearchParams(location.search).get("role");
