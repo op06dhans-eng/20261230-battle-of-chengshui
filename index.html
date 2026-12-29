@@ -2755,7 +2755,7 @@ var qrcode = function() {
   // ・高地：西岸上游一側是漢軍列陣的高處 (1,3)；東岸下游河邊有一座小山 (3,3)；兩軍營地旁各有山 (0,0)、(4,6)
   // ・誘敵的路線是正中間的渡口 (2,3)：漢軍從這裡渡河、佯退，楚軍從這裡追過來
   // 和圖不同的地方：彎的幅度放大了；兩個彎刻意排成轉 180 度相同（公平）；壅水處放在中線上，離雙方一樣遠（史實是漢軍控制）
-  var RIVER_MAP4 = { name: "澄水", maxRounds: 12, river: { row: 3, ys: [2, 2, 3, 4, 4], fog: true, sight: 2, dam: { at: [2, 3], build: 1 } }, cells: { "2,3": "head", "1,2": "ford", "0,2": "river", "3,4": "ford", "4,4": "river", "1,3": "mud", "3,3": "mud", "1,4": "hill", "3,2": "hill" } };
+  var RIVER_MAP4 = { name: "澄水", maxRounds: 12, river: { row: 3, ys: [3, 2, 3, 4, 3], fog: true, sight: 2, dam: { at: [4, 3], build: 1 } }, cells: { "4,3": "head", "1,2": "ford", "0,3": "river", "3,4": "ford", "2,3": "river", "1,3": "mud", "3,3": "mud", "1,4": "hill", "3,2": "hill" } };
   var DEF_CMD = "free";
   var damOf = (S) => S && S.map && S.map.river && S.map.river.dam || null;
   // 堰口（或山口）有沒有這一方的一軍守著（僵持中的不算）；堰有主人的地圖只有主人算
@@ -4281,7 +4281,7 @@ var qrcode = function() {
       };
       frame(0, 0, { badges: fbAt(0) });
       await wait(1000, ctl);
-      await tween(4200, (t) => {
+      await tween(5200, (t) => {
         floodT = t;
         frame(0, 0, { badges: fbAt(Math.min(t, 0.999)), floodK: t });
       }, ctl);
@@ -4504,7 +4504,8 @@ var qrcode = function() {
     const pfbm = (x, y, P) => 0.5 * pn(x, y, P) + 0.3 * pn(x * 2, y * 2, P * 2) + 0.2 * pn(x * 4, y * 4, P * 4);
 
     // ===== 地形：照地圖資料（渡口、深水、山口、高地、泥淖各在哪一點）捏出來 =====
-    // 戰場正中央是一座石山（泉山）。泉水從山的兩側湧出來：一股往西南流、再折向西，一股往東北流、再折向東；兩股泉水中間那道石鞍就是山口。
+    // 澄水從東邊的山裡流出來。山裡有一口深潭（澄潭），潭水從一道窄窄的峽口流出山，峽口旁的石臺就是山口。
+    // 出山之後，河道先向北彎到紅軍面前，再向南彎到藍軍面前，然後往西流走。
     const MAP = RIVER_MAP4;
     const cellsOf = (k) => Object.keys(MAP.cells).filter((c) => MAP.cells[c] === k).map((c) => c.split(",").map(Number));
     const FORDS = cellsOf("ford"), DEEP = cellsOf("river"), HEAD = cellsOf("head")[0], HILLS = cellsOf("hill"), MUDS = cellsOf("mud");
@@ -4512,72 +4513,80 @@ var qrcode = function() {
     const terrOf = (map, x, y) => (map && map.cells || MAP.cells)[x + "," + y] || "plain";
     const HX = wx(HEAD[0]), HZ = wz(HEAD[1]), XW = 236, ZW = 315;
     const CAMPZ = 118, CWX = 23, CWZ = 13, CAMP = { B: [0, CAMPZ], R: [0, -CAMPZ] };
-    // 山口兩側的石峰（相對於山口）
-    const CRAG = [[-14, -12.5], [14, 12.5]];
-    // 石峰擋路：把離峰頂不到 R 的位置往外推到山腳（離峰頂至少 R0 左右），R 以外不動
-    const bendOut = (qx, qz, R0, R, o) => { const r2 = qx * qx + qz * qz; if (r2 >= R * R || r2 < 1e-6) { o[0] = qx; o[1] = qz; return o; } const k = Math.sqrt(1 + R0 * R0 * Math.pow(1 - r2 / (R * R), 2) / r2); o[0] = qx * k; o[1] = qz * k; return o; };
-    const BQ = [0, 0];
-    // 部隊的行進路線：斜著走會正好穿過石峰的那幾條，改成貼著山腳繞過去（西北那座從南側繞，東南那座從北側繞）。各個點位本身、直走橫走的路線都不受影響
-    function bend(x, z, o) { o[0] = x; o[1] = z;
-      for (const c of CRAG) { const cx = HX + c[0], cz = HZ + c[1], sg = c[1] < 0 ? 1 : -1; let qx = x - cx, qz = z - cz; const r2 = qx * qx + qz * qz; if (r2 >= 182.25) continue;
-        const w = 6 * Math.pow(1 - r2 / 182.25, 2), tx = -clamp(qx * qz / 20, -1, 1) * 0.85, tl = Math.hypot(tx, 1); qx += sg * w * tx / tl; qz += sg * w / tl;
-        bendOut(qx, qz, 11, 13.5, BQ); o[0] = cx + BQ[0]; o[1] = cz + BQ[1]; }
-      return o; }
-    // 個別的人、車不踩上石峰
-    function offCrag(x, z, o) { o[0] = x; o[1] = z; for (const c of CRAG) { const cx = HX + c[0], cz = HZ + c[1]; if (Math.abs(x - cx) < 11.5 && Math.abs(z - cz) < 11.5) { bendOut(x - cx, z - cz, 8.6, 11.5, BQ); o[0] = cx + BQ[0]; o[1] = cz + BQ[1]; } } return o; }
+    // 這張地圖的點位之間沒有擋路的石峰：行進路線、個別的人和車站的位置都照原樣
+    function bend(x, z, o) { o[0] = x; o[1] = z; return o; }
+    function offCrag(x, z, o) { o[0] = x; o[1] = z; return o; }
     const wrapPi = (a) => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
-    // 西段河道的中線：[x, z, 半寬, 離泉眼多遠]，座標相對於山口。東段是它繞著山口轉半圈，不另外存
+    // 河道的中線，從潭口往下游排：[x, z, 半寬, 沿河的里程]。渡口、深水各在哪一點照地圖資料
     const ARM = (() => {
-      const cp = [[-5.5, 4.5, 2.6], [-8.5, 7.5, 1.7], [-13, 11.5, 2.4], [-18.5, 16.5, 3.8], [-24, 21, 5.4], [-29, 24, 6.6], [-42, 26.5, 6.9], [-56, 24.5, 7], [-72, 26, 7.2], [-96, 34, 7.8], [-135, 44, 8.6], [-190, 42, 9.5], [-260, 52, 11], [-420, 60, 13], [-720, 64, 15], [-1300, 70, 18]];
+      const cp = [[96, -7, 3.2], [86, -8, 2.6], [77, -8.6, 1.9], [69.5, -9.2, 1.8], [62.5, -11, 2], [55.5, -13.2, 2.5], [47, -16.5, 3.6], [37.5, -21.3, 5.2], [28, -23.4, 6.6], [20.5, -19, 6.9], [11.5, -10, 7], [0, 0, 7.2], [-11.5, 10, 7], [-20.5, 19, 6.9], [-28, 23.2, 6.8], [-35.5, 19, 6.9], [-44.5, 10, 7], [-56, 0, 7.4],
+        [-70, -9, 7.4], [-88, -13, 7.6], [-112, -9, 8], [-140, 2, 8.6], [-175, 6, 9.2], [-215, -2, 10], [-270, -10, 11], [-420, 4, 13], [-720, -8, 15], [-1300, 6, 18]];
       const P = [], n = cp.length, at = (i) => cp[clamp(i, 0, n - 1)];
       for (let i = 0; i < n - 1; i++) { const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), K = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 3));
         for (let j = 0; j < K; j++) { const t = j / K, cr = (q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t); P.push([cr(0), cr(1), lerp2(b[2], c[2], t), 0]); } }
       P.push([cp[n - 1][0], cp[n - 1][1], cp[n - 1][2], 0]);
       for (let i = 1; i < P.length; i++) P[i][3] = P[i - 1][3] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
       return P; })(), NA = ARM.length;
+    // 峽口（堆沙囊的地方）的里程；山口旁那一小段踩著石頭就能過去的淺灘
+    const DAM_S = ARM.find((p) => p[0] <= 69.5)[3], STEP = ARM.find((p) => p[0] <= HX);
     const AD = { w: 3, s: 0 }, RV = { d: 1e9, w: 3, s: 0, sg: 1 };
-    // 到西段中線的距離（半寬、離泉眼多遠放在 AD 裡）；離得太遠就不算
+    // 到河道中線的距離（那裡的半寬、里程放在 AD 裡）；離得太遠就不算
     function armD(x, z) {
-      if (x > 60 || z < -110 || z > 190) return 1e9;
+      if (z < -170 || z > 170) { AD.w = 3; AD.s = 0; return 1e9; }
       let lo = 0, hi = NA - 1; while (hi - lo > 1) { const m = lo + hi >> 1; if (ARM[m][0] > x) lo = m; else hi = m; }
       let bd = 1e18, bi = 0, bt = 0;
-      for (let i = Math.max(0, lo - 13), e = Math.min(NA - 2, lo + 13); i <= e; i++) { const a = ARM[i], b = ARM[i + 1], ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez), 0, 1), dx = x - a[0] - ex * t, dz = z - a[1] - ez * t, q = dx * dx + dz * dz; if (q < bd) { bd = q; bi = i; bt = t; } }
+      for (let i = Math.max(0, lo - 20), e = Math.min(NA - 2, lo + 20); i <= e; i++) { const a = ARM[i], b = ARM[i + 1], ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez), 0, 1), dx = x - a[0] - ex * t, dz = z - a[1] - ez * t, q = dx * dx + dz * dz; if (q < bd) { bd = q; bi = i; bt = t; } }
       AD.w = lerp2(ARM[bi][2], ARM[bi + 1][2], bt); AD.s = lerp2(ARM[bi][3], ARM[bi + 1][3], bt); return Math.sqrt(bd); }
-    // 最近的一段河：離中線多遠、那裡的半寬、離泉眼多遠、是西段（1）還是東段（-1）
-    const river = (x, z) => { const d1 = armD(x - HX, z - HZ), w1 = AD.w, s1 = AD.s, d2 = armD(HX - x, HZ - z);
-      if (d2 - AD.w < d1 - w1) { RV.d = d2; RV.w = AD.w; RV.s = AD.s; RV.sg = -1; } else { RV.d = d1; RV.w = w1; RV.s = s1; RV.sg = 1; } return RV; };
-    // 沿著河走 s 遠的那一點：[x, z, 半寬, 流向x, 流向z]
-    const armP = (s, sg) => { let i = 0; while (i < NA - 2 && ARM[i + 1][3] < s) i++; const a = ARM[i], b = ARM[i + 1], t = clamp((s - a[3]) / (b[3] - a[3]), 0, 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      return [HX + sg * lerp2(a[0], b[0], t), HZ + sg * lerp2(a[1], b[1], t), lerp2(a[2], b[2], t), sg * (b[0] - a[0]) / l, sg * (b[1] - a[1]) / l]; };
+    // 離河道中線多遠、那裡的半寬、里程
+    const river = (x, z) => { RV.d = armD(x, z); RV.w = AD.w; RV.s = AD.s; return RV; };
+    // 沿著河走到里程 s 的那一點：[x, z, 半寬, 流向x, 流向z]
+    const armP = (s) => { let lo = 0, hi = NA - 1; while (hi - lo > 1) { const m = lo + hi >> 1; if (ARM[m][3] > s) hi = m; else lo = m; } const a = ARM[lo], b = ARM[lo + 1], t = clamp((s - a[3]) / (b[3] - a[3]), 0, 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [lerp2(a[0], b[0], t), lerp2(a[1], b[1], t), lerp2(a[2], b[2], t), (b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    // 澄潭：q < 1 是平常的潭面，1～1.34 是淺灘（水位漲上來會淹到），再往外是山腳
+    const lakeQ = (x, z) => { if (x < 62) return 9; const q = Math.min(Math.hypot((x - 128) / 40, (z + 6) / 27), Math.hypot((x - 150) / 23, (z - 15) / 15) + 0.08); return q > 2.4 ? q : q * (1 + 0.34 * (fbm(x * 0.045 + 11, z * 0.045 + 5) - 0.5)); };
+    // 峽口：一道攔在潭口的石梁，只在河道那裡斷開；斷口兩側各一座石峰
+    const KNOB = [[76, -21.5, 13, 42], [77, 4.5, 15, 46]];
+    const gorge = (x, z) => { if (x < 56 || x > 100 || z < -62 || z > 46) return 0; let g = 7.5 * Math.exp(-(x - 76) * (x - 76) / 45) * (1 - sstep(26, 46, Math.abs(z + 8)));
+      for (const c of KNOB) { const q = (x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1]); if (q < 420) g += (c[2] + 5 * ridge(x * 0.1, z * 0.1)) * Math.exp(-q / c[3]); } return g; };
+    // 下游南岸的小村子
+    const VIL = [-114, 34];
     const roadX = (z) => { const a = Math.abs(z); return a < 131 ? 0 : (z < 0 ? -14 : 12) * sstep(140, 300, a) + 5 * Math.sin(z * 0.032) * sstep(131, 170, a); };
     const campD = (x, z) => Math.max(Math.abs(x) - CWX, Math.abs(Math.abs(z) - CAMPZ) - CWZ);
     const WL = { low: -0.75, norm: 0, flood: 1.2 };
+    // 澄潭的水位：平常、沙囊堆到一半、堰築成（積滿）、決水之後還在洩
+    const LK = { norm: 0, pile: 0.9, low: 2.4, flood: 1.25 };
     function heightAt(x, z) {
       const rv = river(x, z), d = rv.d, w = rv.w, ax = Math.abs(x), az = Math.abs(z);
       let h = 1.75 + 1.5 * fbm(x * 0.03 + 3, z * 0.03 - 7), m = 0;
-      // 泉山：腳下一圈緩坡，山口兩側各一座石峰
-      const q0 = (x - HX) * (x - HX) + (z - HZ) * (z - HZ);
-      if (q0 < 2500) { m += 1.5 * Math.exp(-q0 / 520); for (const c of CRAG) { const q = (x - HX - c[0]) * (x - HX - c[0]) + (z - HZ - c[1]) * (z - HZ - c[1]); m += (12.5 + 6 * ridge(x * 0.1, z * 0.1)) * Math.exp(-q / 36); } }
-      // 戰場以外：東西兩側的緩丘（河谷留著）、南北兩側夾著大路的山、遠山
-      m += sstep(88, 170, ax) * (1.5 + 10 * fbm(x * 0.03, z * 0.03 + 5)) * sstep(w + 6, w + 30, d);
+      // 戰場以外：西邊下游兩岸的緩丘（河谷留著）、東邊澄水出山的那片山、南北兩側夾著大路的山、遠山
+      if (x < 0) m += sstep(88, 170, ax) * (1.5 + 10 * fbm(x * 0.03, z * 0.03 + 5)) * sstep(w + 6, w + 30, d);
+      else m += sstep(60, 96, x) * (4.5 + 15 * fbm(x * 0.028 + 2, z * 0.028 - 4) + 10 * ridge(x * 0.021, z * 0.021 + 7));
       m += sstep(142, 205, az) * sstep(14, 64, Math.abs(x - roadX(z))) * (3 + 17 * fbm(x * 0.026 + 9, z * 0.026));
       const far = Math.max(ax, az * 0.85);
       if (far > 250) m += sstep(250, 640, far) * (22 + 100 * ridge(x * 0.0045 + 3, z * 0.0045)) * sstep(w + 8, w + 80, d);
       h += m;
-      // 五路七列的點位：平地壓平，高地墊高，泥淖略低，山口是兩股泉水之間的石鞍
-      if (ax < 76 && az < 92) for (let cx = 0; cx < 5; cx++) { const ddx = Math.abs(x - wx(cx)); if (ddx > 15.5) continue;
+      // 澄潭：潭底、淺灘、四周的山腳，潭心一座小島，東岸一面石壁（山澗從上面掛下來）；潭口的石梁和兩座石峰
+      if (x > 62) { const q = lakeQ(x, z);
+        if (q < 1.7) { const prof = q < 1 ? lerp2(-3.4, 0, sstep(0.35, 1, q)) : 3.5 * Math.pow((Math.min(q, 1.34) - 1) / 0.34, 1.15); h = lerp2(prof, Math.max(h, 3.6), sstep(1.3, 1.7, q)); h += 7.5 * Math.exp(-((x - 139) * (x - 139) + (z + 14) * (z + 14)) / 26); }
+        if (x > 176) h += 13 * sstep(183, 190, x) * Math.exp(-(z + 8) * (z + 8) / 500) * (1 - sstep(204, 236, x));
+        h += gorge(x, z); }
+      // 五路七列的點位：平地壓平，泥淖略低，山口是峽口旁的石臺；高地是一座緩緩的草坡，朝河心的那一面比較陡
+      if (ax < 76 && az < 92) for (let cx = 0; cx < 5; cx++) { const ddx = Math.abs(x - wx(cx)); if (ddx > 16.5) continue;
         for (let cy = 0; cy < 7; cy++) { const t = TERR[cx][cy]; if (t === "ford" || t === "river") continue;
-          const dd = Math.hypot(ddx, z - wz(cy)); if (dd > 15.5) continue;
-          if (t === "hill") h = lerp2(h, 9 + 1.6 * fbm(x * 0.16, z * 0.16), 1 - sstep(7.5, 15.5, dd));
-          else if (t === "mud") h = lerp2(h, 1.5 + 0.3 * vnoise(x * 0.3 + 5, z * 0.3), 1 - sstep(9, 14, dd));
-          else if (t === "head") h = lerp2(h, 3.3 + 0.5 * vnoise(x * 0.3, z * 0.3 + 2), 1 - sstep(4.5, 9.5, dd));
+          const ox = x - wx(cx), oz = z - wz(cy), dd = Math.hypot(ddx, oz); if (dd > 16.5) continue;
+          if (t === "hill") { const L0 = Math.hypot(wx(cx), wz(cy)) || 1, c = Math.max(0, -(ox * wx(cx) + oz * wz(cy)) / (L0 * (dd || 1))); h = lerp2(h, 5.6 + 1.1 * fbm(x * 0.14, z * 0.14), 1 - sstep(6, 16 - 5 * c * c, dd)); }
+          else if (t === "mud") h = lerp2(h, 1.5 + 0.3 * vnoise(x * 0.3 + 5, z * 0.3), 1 - sstep(8.5, 14, dd * (1 + 0.3 * (vnoise(x * 0.13 + 9, z * 0.13) - 0.5))));
+          else if (t === "head") h = lerp2(h, 3.2 + 0.4 * vnoise(x * 0.3, z * 0.3 + 2), 1 - sstep(5.5, 10.5, dd));
           else h = lerp2(h, 1.95, 1 - sstep(7.5, 13, dd)); } }
+      // 村子和村前的田：整平
+      const vd = Math.hypot(x - VIL[0], z - VIL[1]); if (vd < 40) h = lerp2(h, 2.5, 1 - sstep(22, 40, vd));
       // 營寨：整平，外圍一圈壕溝（寨門前留路）
       const cd = campD(x, z);
       if (cd < 12) { h = lerp2(h, 2.2, 1 - sstep(5, 12, cd)); if (cd > 0.8 && cd < 4.8 && ax > 5) h -= 1.6 * sstep(0.8, 2, cd) * (1 - sstep(3.6, 4.8, cd)); }
-      // 河道：越靠近泉眼越窄越淺；渡口的河床墊高（水淺）
+      // 河道：峽口那一段又窄又淺，出了山越流越寬；渡口的河床墊高（水淺）；山口旁那一小段是踩著石頭就能過去的淺灘
       let bed = lerp2(-0.9, -2.7, sstep(2.6, 6, w));
       for (const f of FORDS) bed = lerp2(bed, -1.05, 1 - sstep(6.5, 11.5, Math.hypot(x - wx(f[0]), z - wz(f[1]))));
+      bed = lerp2(bed, -0.14, 1 - sstep(3.5, 7.5, Math.hypot(x - STEP[0], z - STEP[1])));
       return lerp2(bed, h, sstep(w * 0.45, w * 1.85 + 1.2, d));
     }
     const NUM = ["零", "一", "兩", "三", "四", "五"];
@@ -4586,12 +4595,12 @@ var qrcode = function() {
     const SHOTS = [
       { t: [0, 7], p: [[-21, 7, -170], [-13, 4.6, -153]], l: [[0, 3, -204], [0.5, 2.6, -178]], cap: "紅軍舉國南下，離開本國已經二十日。", march: "R" },
       { t: [7, 14], p: [[-9.5, 4.6, 206], [-11, 5.4, 184]], l: [[0.5, 2.4, 222], [1.5, 2.6, 203]], cap: "藍軍北上迎敵，離本國也有十五日路程。", march: "B" },
-      { t: [14, 20.5], p: [[-170, 78, 150], [-128, 96, 118]], l: [[0, 0, 0], [0, 0, -8]], cap: "兩軍在澄水的源頭相遇，一南一北，各自立寨。", tag: ["river", "camp", "mount"] },
-      { t: [20.5, 28], p: [[-36, 13, 24], [22, 7.5, 28]], l: [[-24, 3, 48], [10, 3, 50]], cap: "兩軍各有戰車六乘、步卒一百八十人，分成左、中、右三軍。" },
-      { t: [28, 36.5], p: [[-70, 36, 62], [-38, 24, 46]], l: [[0, 4, 0], [2, 4, -2]], cap: "戰場正中是一座石山。泉水從山的兩側湧出，一股向西，一股向東，流成兩段澄水。", tag: ["mount", "river"] },
-      { t: [36.5, 41.5], p: [[6, 15, 46], [1, 9.5, 29]], l: [[0, 3.5, 0], [-1, 3.5, -4]], cap: "兩股泉水之間是山口，不必涉水就能通過。", tag: ["head"] },
-      { t: [41.5, 48.5], p: [[1, 9.5, 29], [-25, 12, 27]], l: [[-1, 3.5, -4], [-10, 0.5, 9]], cap: "守住山口的一軍，可以囊沙壅水，讓兩段河都變淺；堰築成之後，還能決水一次。", tag: ["head"], cont: true, dam: true },
-      { t: [48.5, 56.5], p: [[-92, 24, 62], [-74, 28, 46]], l: [[-42, 0, 24], [-38, 0, 22]], cap: "西段向南彎，擋在藍軍面前；東段向北彎，擋在紅軍面前。每一段只有一處渡口，外側水深，過不去。", tag: ["ford", "deep"] },
+      { t: [14, 20.5], p: [[-150, 84, 150], [-104, 100, 122]], l: [[0, 0, 0], [12, 0, -8]], cap: "兩軍在澄水兩岸相遇，一南一北，各自立寨。", tag: ["river", "camp", "lake"] },
+      { t: [20.5, 28], p: [[-36, 13, 24], [22, 11, 28]], l: [[-24, 3, 48], [10, 3, 50]], cap: "兩軍各有戰車六乘、步卒一百八十人，分成左、中、右三軍。" },
+      { t: [28, 36.5], p: [[14, 34, 36], [58, 30, 30]], l: [[92, 0, -8], [126, 0, -8]], cap: "澄水從東邊的山裡流出來。山裡有一口深潭，水積在這裡，再從一道窄窄的峽口流出山。", tag: ["lake", "river"] },
+      { t: [36.5, 41.5], p: [[34, 19, 22], [43, 12.5, 11]], l: [[58, 2, -9], [62, 2, -10]], cap: "峽口旁的石臺就是山口。這裡水面只有幾步寬，踩著石頭就能過去。", tag: ["head"] },
+      { t: [41.5, 49.5], p: [[43, 12.5, 11], [29, 33, 6]], l: [[62, 2, -10], [90, 0, -9]], cap: "守住山口的一軍，可以囊沙壅水：山裡的水越積越高，下游的河變淺。堰築成之後，還能決水一次。", tag: ["head", "lake"], cont: true, dam: true },
+      { t: [49.5, 56.5], p: [[-64, 76, 114], [-34, 90, 96]], l: [[0, 0, 2], [0, 0, -4]], cap: "出山之後，澄水先向北彎到紅軍面前，再向南彎到藍軍面前。兩個河灣各有一處渡口，其餘的河段水深，過不去。", tag: ["ford", "deep"] },
       { t: [56.5, 65], p: [[-62, 15, 22], [-56, 21, 4]], l: [[-28, 2, -4], [-28, 5, -16]], cap: "渡口對岸是泥淖，戰車陷進去，戰力只剩一半。再過去是高地，守在上面不容易被打下來，也看得比較遠。", tag: ["mud", "hill"] },
       { t: [65, 71.5], p: [[0, 150, 70], [0, 166, 52]], l: [[0, 0, 4], [0, 0, 0]], cap: "下了水的部隊，對岸看不見。兩步以外的敵軍，只記得上一次看到它在哪裡。", fog: true },
       { t: [71.5, 77.5], p: [[0, 166, 52], [0, 150, 96]], l: [[0, 0, 0], [0, 0, 2]], cap: "打到最後一回合，誰在對岸站穩的軍多，誰勝。兩軍都沒有站穩，就都算輸。", cont: true },
@@ -4696,16 +4705,29 @@ var qrcode = function() {
 
       // ---------- 地形 ----------
       const C = (h) => new T.Color(h);
-      const PAL = { sandW: C(0x7d745a), sand: C(0xbba981), grass: C(0x5f7038), grass2: C(0x7a8242), dry: C(0x9c8e58), rock: C(0x857c6e), rock2: C(0x5e574c), mud: C(0x4a3d2b), dirt: C(0xa08b64), deep: C(0x2c4644), snow: C(0xe2ddd0), wood: C(0x55603a) };
+      const PAL = { sandW: C(0x7d745a), sand: C(0xbba981), grass: C(0x5f7038), grass2: C(0x7a8242), dry: C(0x9c8e58), rock: C(0x857c6e), rock2: C(0x5e574c), mud: C(0x4a3d2b), dirt: C(0xa08b64), deep: C(0x2c4644), snow: C(0xe2ddd0), wood: C(0x55603a),
+        lush: C(0x4f7a3a), flowA: C(0xd9c453), flowB: C(0xdccdc6), knoll: C(0x8d8c4e), crop1: C(0x8fa64a), crop2: C(0xc9b458), crop3: C(0x6f8f3e), fallow: C(0x9a7f58) };
+      const segD = (x, z, x0, z0, x1, z1) => { const ex = x1 - x0, ez = z1 - z0, t = clamp(((x - x0) * ex + (z - z0) * ez) / (ex * ex + ez * ez), 0, 1); return Math.hypot(x - x0 - ex * t, z - z0 - ez * t); };
       function colAt(x, z, h, s, out) {
-        const n = fbm(x * 0.06 + 31, z * 0.06 - 12), n2 = vnoise(x * 0.45, z * 0.45), d = river(x, z).d, near = 1 - sstep(12, 20, d);
+        const n = fbm(x * 0.06 + 31, z * 0.06 - 12), n2 = vnoise(x * 0.45, z * 0.45), rv = river(x, z), d = rv.d, w = rv.w, lq = x > 62 ? lakeQ(x, z) : 9, near = Math.max(1 - sstep(12, 20, d), 1 - sstep(1.3, 1.5, lq));
         out.copy(PAL.grass).lerp(PAL.grass2, clamp(n * 1.6 - 0.3, 0, 1)).lerp(PAL.dry, clamp(n2 * 0.4 + (fbm(x * 0.02 - 8, z * 0.02 + 3) - 0.45) * 1.6, 0, 0.75));
+        // 草地不是一個顏色：有幾片比較潤的草甸
+        out.lerp(PAL.lush, sstep(0.5, 0.68, fbm(x * 0.021 + 70, z * 0.021 - 40)) * 0.5);
         out.lerp(PAL.wood, sstep(6, 15, h) * 0.55).lerp(PAL.rock, sstep(0.4, 0.72, s)).lerp(PAL.rock, sstep(28, 44, h) * 0.75).lerp(PAL.snow, sstep(80, 120, h) * 0.45);
-        // 泉山：兩座石峰是裸岩，山口的石鞍是踩實的土石
-        const q0 = (x - HX) * (x - HX) + (z - HZ) * (z - HZ);
-        if (q0 < 1600) { for (const c of CRAG) out.lerp(n2 > 0.5 ? PAL.rock : PAL.rock2, 0.85 * Math.exp(-((x - HX - c[0]) * (x - HX - c[0]) + (z - HZ - c[1]) * (z - HZ - c[1])) / 60)); out.lerp(PAL.dirt, 0.5 * (1 - sstep(4, 10, Math.sqrt(q0)))); }
+        // 潭口的石梁、兩座石峰是裸岩；山口的石臺是踩實的土石
+        const gk = x > 56 ? gorge(x, z) : 0; if (gk > 0.3) out.lerp(n2 > 0.5 ? PAL.rock : PAL.rock2, clamp(gk / 4, 0, 0.85));
+        const q0 = Math.hypot(x - HX, z - HZ); if (q0 < 11.5) out.lerp(n2 > 0.55 ? PAL.rock : PAL.dirt, 0.75 * (1 - sstep(6, 11.5, q0)));
+        // 高地：草色偏黃一點，看得出是另一塊地
+        for (const [hx, hy] of HILLS) { const dd = Math.hypot(x - wx(hx), z - wz(hy)); if (dd < 15) out.lerp(PAL.knoll, (1 - sstep(7, 15, dd)) * 0.55 * (1 - sstep(0.5, 0.8, s))); }
         out.lerp(PAL.sand, (1 - sstep(0.5, 1.75, h)) * near);
-        for (const [mx, my] of MUDS) { const dd = Math.hypot(x - wx(mx), z - wz(my)); if (dd < 14.5) out.lerp(PAL.mud, (1 - sstep(8.5, 14.5, dd)) * (0.7 + 0.3 * n2)); }
+        if (lq < 1.5) out.lerp(PAL.sand, (1 - sstep(2.2, 3.5, h)) * (1 - sstep(1.3, 1.5, lq)) * 0.8);
+        for (const [mx, my] of MUDS) { const dd = Math.hypot(x - wx(mx), z - wz(my)) * (1 + 0.3 * (vnoise(x * 0.13 + 9, z * 0.13) - 0.5)); if (dd < 14.5) out.lerp(PAL.mud, (1 - sstep(8.5, 14.5, dd)) * (0.7 + 0.3 * n2)); }
+        // 村子：踩實的土；村前的田一塊一塊，種的東西不一樣；一條小路通到橋頭
+        if (x < -80 && x > -150 && z > 4 && z < 62) {
+          if (x > -142 && x < -88 && z > 11 && z < 28.5 && d > w + 5) { const fu0 = (x + 142) / 13.5, fv0 = (z - 11) / 5.8, fi = Math.floor(fu0), fj = Math.floor(fv0), fu = fu0 - fi, fv = fv0 - fj, k = hash(fi + 40, fj + 7);
+            out.copy(k < 0.38 ? PAL.crop1 : k < 0.7 ? PAL.crop2 : k < 0.88 ? PAL.crop3 : PAL.fallow).multiplyScalar(0.9 + 0.2 * n2); if (fu < 0.08 || fu > 0.92 || fv < 0.12 || fv > 0.88) out.lerp(PAL.dirt, 0.7); }
+          out.lerp(PAL.dirt, 0.7 * (1 - sstep(9, 21, Math.hypot(x - VIL[0], z - VIL[1] - 9))));
+          out.lerp(PAL.dirt, 0.8 * (1 - sstep(1.2, 2.6, segD(x, z, -120.5, 9, -115, 31)))); }
         const cd = campD(x, z); if (cd < 7) { out.lerp(PAL.dirt, (1 - sstep(-1, 7, cd)) * 0.85); if (cd > 0.8 && cd < 4.8 && Math.abs(x) > 5) out.lerp(PAL.rock2, 0.55); }
         if (Math.abs(x) < 5 && Math.abs(Math.abs(z) - 96) < 10) out.lerp(PAL.dirt, 0.6 * (1 - sstep(2, 5, Math.abs(x))));
         // 大營後面通往本國的土路：直接染在地表上（不另外鋪一層路面，免得把走在上面的人的腳蓋住）
@@ -4735,26 +4757,44 @@ var qrcode = function() {
       function inst(geo, mat, list, o = {}) { const im = new T.InstancedMesh(geo, mat, Math.max(1, list.length)); im.count = list.length;
         list.forEach((p, i) => { dObj.position.set(p[0], p[1], p[2]); dObj.rotation.set(p[7] || 0, p[3] || 0, p[8] || 0); const s = p[4] == null ? 1 : p[4]; dObj.scale.set(s, p[5] == null ? s : p[5], p[6] == null ? s : p[6]); dObj.updateMatrix(); im.setMatrixAt(i, dObj.matrix); if (o.tint) { o.tint(i, tmpC); im.setColorAt(i, tmpC); } });
         im.castShadow = o.shadow !== false; im.receiveShadow = !!o.receive; im.frustumCulled = false; (o.parent || root).add(im); return im; }
+      let lakeMesh = null, lakeLevel = 0, lakeTarget = 0, fallMat = null;
       function buildWater() {
-        const WX = 2700, WZ = 190, g = new T.PlaneGeometry(WX, WZ, 1, 1); g.rotateX(-Math.PI / 2); rippleTex.repeat.set(WX / 44, WZ / 44);
+        // 河面：只鋪到峽口為止。峽口以上是澄潭，另外一張水面，水位自己算
+        const X0 = -1400, X1 = 69.8, WX = X1 - X0, WZ = 190, g = new T.PlaneGeometry(WX, WZ, 1, 1); g.rotateX(-Math.PI / 2); rippleTex.repeat.set(WX / 44, WZ / 44);
         waterMesh = new T.Mesh(g, new T.MeshStandardMaterial({ color: L(COL.water), transparent: true, opacity: 0.8, roughness: 0.16, metalness: 0.12, normalMap: rippleTex, normalScale: new T.Vector2(0.3, 0.3) }));
-        waterMesh.position.set(HX, waterLevel, HZ); waterMesh.receiveShadow = true; waterMesh.renderOrder = 1; root.add(waterMesh);
-        // 泉眼：兩個小水潭（下游被壅住、水位降了，潭裡還是滿的）
-        const pg = new T.CircleGeometry(3.8, 20); pg.rotateX(-Math.PI / 2); const pm = new T.MeshStandardMaterial({ color: L(0x3d6866), transparent: true, opacity: 0.82, roughness: 0.08, metalness: 0.15 });
-        for (const sg of [1, -1]) { const p = armP(0, sg), m = new T.Mesh(pg, pm); m.position.set(p[0], 0.16, p[1]); m.receiveShadow = true; m.renderOrder = 1; root.add(m); }
-        // 渡口：水色淺一點、河灘上有石頭
+        waterMesh.position.set((X0 + X1) / 2, waterLevel, 0); waterMesh.receiveShadow = true; waterMesh.renderOrder = 1; root.add(waterMesh);
+        // 澄潭：平常跟河面一樣高；峽口被沙囊堵住之後往上漲，淹過淺灘，潭面變大；決水之後落回來
+        { const x0 = 69.8, x1 = 198, z0 = -58, z1 = 48, st = 2.6, nx = Math.ceil((x1 - x0) / st), nz = Math.ceil((z1 - z0) / st), pos = [], uv = [], ok = [], idx = [];
+          for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = lerp2(x0, x1, i / nx), z = lerp2(z0, z1, j / nz); pos.push(x, 0, z); uv.push(x / WX, z / WZ); ok.push(lakeQ(x, z) < 1.5 || x < 92 && river(x, z).d < 8 ? 1 : 0); }
+          for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; if (ok[a] || ok[b] || ok[c] || ok[d]) idx.push(a, c, b, b, c, d); }
+          const lg = new T.BufferGeometry(); lg.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); lg.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); lg.setIndex(idx); lg.computeVertexNormals();
+          lakeMesh = new T.Mesh(lg, new T.MeshStandardMaterial({ color: L(0x2f6266), transparent: true, opacity: 0.84, roughness: 0.1, metalness: 0.15, normalMap: rippleTex, normalScale: new T.Vector2(0.22, 0.22) }));
+          lakeMesh.position.y = 0.02; lakeMesh.receiveShadow = true; lakeMesh.renderOrder = 1; lakeMesh.frustumCulled = false; root.add(lakeMesh); }
+        // 潭的東岸：一道山澗從石壁上掛下來
+        { const pts = [], N = 56; for (let i = 0; i <= N; i++) { const k = i / N, x = lerp2(224, 170.5, k), z = -13 + 5.5 * k + 1.6 * Math.sin(k * 9); pts.push(new T.Vector3(x, Math.max(groundY(x, z), 0) + 0.35, z)); }
+          const pos = [], uv = [], idx = []; let len = 0;
+          for (let i = 0; i <= N; i++) { const p = pts[i], q = pts[Math.min(i + 1, N)], o = pts[Math.max(i - 1, 0)]; let dx = q.x - o.x, dz = q.z - o.z; const l = Math.hypot(dx, dz) || 1, hw = 1 + 1.3 * sstep(0.55, 1, i / N); dx /= l; dz /= l; if (i) len += p.distanceTo(pts[i - 1]);
+            pos.push(p.x - dz * hw, p.y, p.z + dx * hw, p.x + dz * hw, p.y, p.z - dx * hw); uv.push(0, len, 1, len); if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+          const fg2 = new T.BufferGeometry(); fg2.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); fg2.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); fg2.setIndex(idx);
+          fallMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uT: { value: 0 } },
+            vertexShader: "varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+            fragmentShader: "uniform float uT; varying vec2 vU; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y); } void main(){ float e=1.0-abs(vU.x*2.0-1.0); float f=n(vec2(vU.x*5.0,vU.y*0.55-uT*2.4))*0.6+n(vec2(vU.x*11.0+3.0,vU.y*1.3-uT*3.6))*0.4; vec3 c=mix(vec3(0.52,0.70,0.72),vec3(0.96,0.98,0.98),smoothstep(0.3,0.7,f)); gl_FragColor=vec4(c,smoothstep(0.0,0.4,e)*(0.6+0.4*f)); }" });
+          const fm = new T.Mesh(fg2, fallMat); fm.renderOrder = 2; fm.frustumCulled = false; root.add(fm); }
+        // 渡口：水色淺一點、河灘上有石頭；山口旁的淺灘鋪著一塊一塊可以踩的石頭；峽口的急流裡幾塊大石
         fordMarks = []; const fg = new T.CircleGeometry(1, 24); fg.rotateX(-Math.PI / 2);
         for (const [fx, fy] of FORDS) { const f = new T.Mesh(fg, flatUI(0xe9e2c8, { opacity: 0.15 })); f.position.set(wx(fx), 0.08, wz(fy)); f.scale.set(8.5, 1, 7.5); f.renderOrder = 2; root.add(f); fordMarks.push(f); }
         const r = rnd(41), st = [];
         for (const [fx, fy] of FORDS) for (let i = 0; i < 26; i++) { const x = wx(fx) + (r() - 0.5) * 16, z = wz(fy) + (r() - 0.5) * 15; st.push([x, heightAt(x, z) - 0.1, z, r() * 6, 0.35 + r() * 0.6, 0.3, 0.35 + r() * 0.6]); }
+        for (let i = 0; i < 22; i++) { const a = r() * TAU, q = Math.sqrt(r()) * 5, x = STEP[0] + Math.cos(a) * q, z = STEP[1] + Math.sin(a) * q; st.push([x, heightAt(x, z) - 0.08, z, r() * 6, 0.5 + r() * 0.5, 0.22, 0.5 + r() * 0.5]); }
+        for (let i = 0; i < 12; i++) { const p = armP(DAM_S + 3 + r() * 9), o = (r() - 0.5) * 3; st.push([p[0] - p[4] * o, -0.5, p[1] + p[3] * o, r() * 6, 0.5 + r() * 0.6, 0.5 + r() * 0.4, 0.5 + r() * 0.6]); }
         inst(new T.DodecahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: L(0x9d957f), roughness: 1, flatShading: true }), st, { shadow: false, receive: true });
-        // 決水時的大水：一張鋪在河谷上的水面。洪峰從泉眼往下游推，推到哪裡、水就漲到哪裡；浪頭隆起、帶白沫，後面是翻滾的濁流
-        { const x0 = -264, x1 = 264, z0 = -104, z1 = 104, st = 2.4, nx = Math.round((x1 - x0) / st), nz = Math.round((z1 - z0) / st), pos = [], as = [], af = [], idx = [];
-          for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = lerp2(x0, x1, i / nx), z = lerp2(z0, z1, j / nz), rv = river(x, z), near = rv.d < 70, s = near ? rv.s : 1e5, dn = near ? rv.d / Math.max(1, rv.w) : 9; let fx2 = 0, fz2 = 0, lat = 0; if (near) { const p = armP(s, rv.sg); fx2 = p[3]; fz2 = p[4]; lat = (z - p[1]) * fx2 - (x - p[0]) * fz2; } pos.push(x, 0, z); as.push(s, dn, lat); af.push(fx2, fz2); }
+        // 決水時的大水：一張鋪在河谷上的水面。洪峰從峽口往下游推，推到哪裡、水就漲到哪裡；浪頭隆起、帶白沫，後面是翻滾的濁流
+        { const x0 = -264, x1 = 72, z0 = -66, z1 = 66, st = 2.4, nx = Math.round((x1 - x0) / st), nz = Math.round((z1 - z0) / st), pos = [], as = [], idx = [];
+          for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = lerp2(x0, x1, i / nx), z = lerp2(z0, z1, j / nz), rv = river(x, z), near = rv.d < 70, s = near ? rv.s : 1e5, dn = near ? rv.d / Math.max(1, rv.w) : 9; let lat = 0; if (near) { const p = armP(s); lat = (z - p[1]) * p[3] - (x - p[0]) * p[4]; } pos.push(x, 0, z); as.push(s, dn, lat); }
           for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
           const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("aS", new T.Float32BufferAttribute(as, 3)); g.setIndex(idx);
           floodMesh = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFront: { value: -1e6 }, uAmt: { value: 0 }, uBase: { value: 0 }, uTop: { value: WL.flood + 0.06 }, uT: { value: 0 } },
-            vertexShader: "attribute vec3 aS; uniform float uFront,uAmt,uBase,uTop,uT; varying float vK; varying float vC; varying vec2 vQ; void main(){ float rel=uFront-aS.x; float k=smoothstep(-2.0,9.0,rel)*uAmt; float c=exp(-pow((rel-3.0)/4.2,2.0))*uAmt; vec3 p=position; p.y=mix(uBase-0.3,uTop,k)+c*1.5+k*0.1*sin(aS.x*0.33-uT*5.0)+k*0.05*sin(aS.z*0.9+uT*3.0); vK=k; vC=c; vQ=vec2(aS.x,aS.z); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }",
+            vertexShader: "attribute vec3 aS; uniform float uFront,uAmt,uBase,uTop,uT; varying float vK; varying float vC; varying vec2 vQ; void main(){ float rel=uFront-aS.x; float k=smoothstep(-2.0,9.0,rel)*uAmt; float c=exp(-pow((rel-3.0)/4.2,2.0))*uAmt*(1.0-smoothstep(1.15,2.0,aS.y)); vec3 p=position; p.y=mix(uBase-0.3,uTop,k)+c*1.5+k*0.1*sin(aS.x*0.33-uT*5.0)+k*0.05*sin(aS.z*0.9+uT*3.0); vK=k; vC=c; vQ=vec2(aS.x,aS.z); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }",
             fragmentShader: "uniform float uT; varying float vK; varying float vC; varying vec2 vQ; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1.0,0.0)),f.x),mix(h(i+vec2(0.0,1.0)),h(i+vec2(1.0,1.0)),f.x),f.y); } void main(){ if(vK<0.02&&vC<0.02) discard; vec2 q=vec2(vQ.x-uT*9.0,vQ.y); float a=n(q*vec2(0.09,0.22))*0.6+n(q*vec2(0.27,0.6)+7.0)*0.4; float st=smoothstep(0.56,0.86,n(vec2(vQ.x*0.06-uT*1.5,vQ.y*0.75))); float fo=n(q*vec2(0.45,0.9)+3.0); vec3 col=mix(vec3(0.35,0.29,0.18),vec3(0.57,0.49,0.34),a); float foam=clamp(pow(vC,1.4)*(0.5+0.75*fo)+st*0.3*vK,0.0,1.0); col=mix(col,vec3(0.93,0.91,0.84),foam); gl_FragColor=vec4(col,min(1.0,0.95*smoothstep(0.02,0.22,vK)+vC*0.9)); }" }));
           floodMesh.visible = false; floodMesh.frustumCulled = false; floodMesh.renderOrder = 3; root.add(floodMesh); }
       }
@@ -4799,51 +4839,111 @@ var qrcode = function() {
             const c = cloth(team, "", "pen", 2.4, 1.2); c.position.set(x + 1.27, 6.3, z + 0.5); g.add(c); }
         }
       }
-      // ---------- 山景：岩石、針葉與闊葉樹、蘆葦、泥淖的積水 ----------
+      // ---------- 山景：岩石、松、闊葉樹、柳、竹、灌木、蘆葦、草叢、泥淖的積水；村子、田、橋、船、水鳥 ----------
+      let boats = [], birdIM = null, birdMat = null, smokeAt = [], smokeT = 0;
+      const BIRDS = [[128, -6, 44, 28, 13, 0.21, 0], [128, -6, 40, 25, 14.5, 0.21, 0.5], [128, -6, 47, 30, 12, 0.21, 1.1], [132, -2, 30, 19, 17, -0.16, 2.6], [132, -2, 27, 17, 18, -0.16, 3.2], [-24, 6, 62, 30, 19, 0.13, 0.4], [-24, 6, 58, 27, 20.5, 0.13, 0.9], [-24, 6, 66, 33, 18, 0.13, 1.5], [-100, -4, 34, 20, 15, -0.19, 4]];
       function buildNature() {
         const M = MD.M4, r = rnd(99);
         const onBoard = (x, z) => Math.abs(x) < 74 && Math.abs(z) < 92;
-        const free = (x, z) => { if (onBoard(x, z) || campD(x, z) <= 9 || Math.abs(z) > 126 && Math.abs(x - roadX(z)) < 17) return false; const rv = river(x, z); return rv.d > rv.w + 5; };
+        const inVil = (x, z) => x > -146 && x < -84 && z > 6 && z < 58 || Math.abs(x + 126) < 7 && Math.abs(z + 4) < 24;
+        const free = (x, z) => { if (onBoard(x, z) || campD(x, z) <= 9 || Math.abs(z) > 126 && Math.abs(x - roadX(z)) < 17 || inVil(x, z)) return false;
+          if (x > 56 && (lakeQ(x, z) < 1.33 || gorge(x, z) > 2.5)) return false; const rv = river(x, z); return rv.d > rv.w + 5; };
         const nearFord = (x, z, q) => FORDS.some((f) => Math.hypot(x - wx(f[0]), z - wz(f[1])) < q);
         const conifer = MD.bake([[new T.CylinderGeometry(0.2, 0.3, 1.6, 5), 0x4a3a28, M(0, 0.8, 0)], [new T.ConeGeometry(1.9, 2.7, 7), 0x3a4c2c, M(0, 2.5, 0)], [new T.ConeGeometry(1.5, 2.5, 7), 0x42552f, M(0, 3.9, 0)], [new T.ConeGeometry(1, 2.3, 7), 0x4b5e33, M(0, 5.3, 0)]]);
         const broad = MD.bake([[new T.CylinderGeometry(0.24, 0.38, 2.4, 5), 0x4f3d2a, M(0, 1.2, 0)], [new T.IcosahedronGeometry(1.9, 0), 0x61703a, M(0, 3.8, 0, 0, 0.3, 0, 1, 0.85, 1)], [new T.IcosahedronGeometry(1.4, 0), 0x73803f, M(1.2, 3.1, 0.4)], [new T.IcosahedronGeometry(1.3, 0), 0x586834, M(-1.1, 3.2, -0.5)], [new T.IcosahedronGeometry(1.1, 0), 0x808844, M(0.2, 4.9, 0.3)]]);
-        const treeMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), cl = [], bl = [];
-        for (let t = 0; t < 26000 && cl.length + bl.length < 2100; t++) { const x = lerp2(-XW + 4, XW - 4, r()), z = lerp2(-ZW + 4, ZW - 4, r()); if (!free(x, z)) continue; const h = heightAt(x, z), dens = fbm(x * 0.045 + 40, z * 0.045);
-          if (h > 6 && h < 48 && dens > 0.42 && cl.length < 1400) cl.push([x, h - 0.2, z, r() * 6, 1.2 + r() * 1.1]);
-          else if (h > 1.9 && h <= 9 && dens > 0.54 && bl.length < 700) bl.push([x, h - 0.2, z, r() * 6, 1.1 + r() * 0.8]); }
-        // 泉山石峰上的幾棵矮松
-        for (const c of CRAG) for (let i = 0; i < 10; i++) { const a = r() * TAU, q = 3.5 + r() * 5.5, x = HX + c[0] + Math.cos(a) * q, z = HZ + c[1] + Math.sin(a) * q, h = heightAt(x, z); if (h > 4.5) cl.push([x, h - 0.3, z, r() * 6, 0.7 + r() * 0.5]); }
+        // 柳樹：枝條往下垂；竹：一叢七八竿；灌木：矮矮的幾團
+        const wparts = [[new T.CylinderGeometry(0.2, 0.36, 2.8, 5), 0x4b3b29, M(0, 1.4, 0, 0, 0, 0.06)], [new T.IcosahedronGeometry(1.7, 0), 0x8c9c50, M(0, 3.9, 0, 0, 0.4, 0, 1.2, 0.72, 1.2)]];
+        for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + 0.3; wparts.push([new T.ConeGeometry(0.66, 2.7, 5), i % 2 ? 0x9aaa58 : 0x86984c, M(Math.cos(a) * 1.5, 2.45, Math.sin(a) * 1.5, Math.PI, a, 0)]); }
+        const willow = MD.bake(wparts);
+        const bparts = []; for (let i = 0; i < 8; i++) { const a = i * 2.4, q = 0.15 + (i % 3) * 0.3, hh = 4.4 + (i * 37 % 5) * 0.55, lx = Math.cos(a) * q, lz = Math.sin(a) * q;
+          bparts.push([new T.CylinderGeometry(0.045, 0.07, hh, 4), 0x7d9648, M(lx, hh / 2, lz)]); bparts.push([new T.IcosahedronGeometry(0.6, 0), i % 2 ? 0x6f8f3f : 0x86a14c, M(lx * 1.5, hh * 0.9, lz * 1.5, 0, a, 0, 1, 1.6, 1)]); }
+        const bamboo = MD.bake(bparts);
+        const shrub = MD.bake([[new T.IcosahedronGeometry(0.8, 0), 0x55683a, M(0, 0.42, 0, 0, 0, 0, 1, 0.7, 1)], [new T.IcosahedronGeometry(0.55, 0), 0x66783c, M(0.62, 0.33, 0.2)], [new T.IcosahedronGeometry(0.5, 0), 0x4d5f33, M(-0.5, 0.3, -0.3)]]);
+        const treeMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), cl = [], bl = [], wl = [], ml = [], sl = [];
+        const pine = (x, z, s) => cl.push([x, groundY(x, z) - 0.25, z, r() * 6, s]);
+        for (let t = 0; t < 30000 && cl.length + bl.length < 2300; t++) { const x = lerp2(-XW + 4, XW - 4, r()), z = lerp2(-ZW + 4, ZW - 4, r()); if (!free(x, z)) continue; const h = heightAt(x, z), dens = fbm(x * 0.045 + 40, z * 0.045);
+          if (h > 6 && h < 48 && dens > 0.42 && cl.length < 1500) cl.push([x, h - 0.2, z, r() * 6, 1.2 + r() * 1.1]);
+          else if (h > 1.9 && h <= 9 && dens > 0.54 && bl.length < 800) bl.push([x, h - 0.2, z, r() * 6, 1.1 + r() * 0.8]); }
+        // 潭邊一圈樹（靠水的是柳）、潭心小島和兩座石峰上的矮松、高地陡的那一面各一棵老松
+        for (let t = 0; t < 900; t++) { const x = lerp2(72, 196, r()), z = lerp2(-56, 46, r()), q = lakeQ(x, z); if (q < 1.36 || q > 1.66 || gorge(x, z) > 1.5 || x > 181 && Math.abs(z + 8) < 10) continue; const y = groundY(x, z) - 0.2;
+          if (q < 1.46 && r() < 0.6) wl.push([x, y, z, r() * 6, 0.9 + r() * 0.5]); else if (r() < 0.55) bl.push([x, y, z, r() * 6, 1 + r() * 0.7]); else cl.push([x, y, z, r() * 6, 1.1 + r() * 0.8]); }
+        for (const [dx, dz, s] of [[0, 0, 1], [1.8, 1.2, 0.7], [-1.6, 0.8, 0.6]]) pine(139 + dx, -14 + dz, s);
+        for (const c of KNOB) for (let i = 0; i < 12; i++) { const a = r() * TAU, q = 2.5 + r() * 6, x = c[0] + Math.cos(a) * q, z = c[1] + Math.sin(a) * q; if (groundY(x, z) > 7) pine(x, z, 0.65 + r() * 0.5); }
+        for (const [hx, hy] of HILLS) { const X = wx(hx), Z = wz(hy), L0 = Math.hypot(X, Z), ux = -X / L0, uz = -Z / L0; pine(X + ux * 10.2 - uz * 2.2, Z + uz * 10.2 + ux * 2.2, 1.5); pine(X + ux * 11.5 + uz * 3, Z + uz * 11.5 - ux * 3, 0.95); }
+        // 下游兩岸的柳樹（戰場以外）；村後和東南山腳的竹林；山腳、路邊的灌木
+        for (let s = DAM_S + 172; s < DAM_S + 372; s += 3.2 + r() * 5) { const p = armP(s), sd = r() < 0.5 ? -1 : 1, o = sd * (p[2] + 2.2 + r() * 3.5), x = p[0] - p[4] * o, z = p[1] + p[3] * o; if (onBoard(x, z) || Math.abs(x + 126) < 9 || Math.abs(x + 104) < 8) continue; wl.push([x, groundY(x, z) - 0.2, z, r() * 6, 0.95 + r() * 0.6]); }
+        for (let t = 0; t < 400 && ml.length < 120; t++) { const g = r() < 0.5, x = g ? lerp2(-142, -90, r()) : lerp2(86, 128, r()), z = g ? lerp2(52, 68, r()) : lerp2(52, 92, r()); if (g ? fbm(x * 0.09, z * 0.09) < 0.45 : !free(x, z) || heightAt(x, z) > 15 || fbm(x * 0.07 + 5, z * 0.07) < 0.5) continue; ml.push([x, groundY(x, z) - 0.1, z, r() * 6, 0.9 + r() * 0.6]); }
+        for (let t = 0; t < 4000 && sl.length < 420; t++) { const x = lerp2(-200, 200, r()), z = lerp2(-200, 200, r()); if (!free(x, z)) continue; const h = heightAt(x, z); if (h > 12 || fbm(x * 0.08 + 9, z * 0.08 - 3) < 0.48) continue; sl.push([x, h - 0.1, z, r() * 6, 0.7 + r() * 0.9]); }
+        const autumn = (i, c) => { const k = hash(i, 9), a = hash(i, 11); if (a > 0.9) c.setRGB(1.55, 0.86, 0.42); else if (a > 0.8) c.setRGB(1.35, 1.12, 0.5); else c.setRGB(0.9 + k * 0.35, 0.86 + hash(i, 4) * 0.2, 0.7 + k * 0.1); };
         inst(conifer, treeMat, cl, { tint: (i, c) => { const k = hash(i, 3); c.setRGB(0.82 + k * 0.3, 0.84 + hash(i, 5) * 0.26, 0.8 + k * 0.2); } });
-        inst(broad, treeMat, bl, { tint: (i, c) => { const k = hash(i, 9); c.setRGB(0.9 + k * 0.35, 0.86 + hash(i, 4) * 0.2, 0.7 + k * 0.1); } });
-        // 岩石：高地四周、泉山的兩座石峰、山口的碎石、兩段河的岸邊、遠處的山坡
+        inst(broad, treeMat, bl, { tint: autumn });
+        inst(willow, treeMat, wl, { tint: (i, c) => c.setScalar(0.88 + hash(i, 6) * 0.26) });
+        inst(bamboo, treeMat, ml, { tint: (i, c) => c.setScalar(0.85 + hash(i, 8) * 0.3) });
+        inst(shrub, treeMat, sl, { shadow: false, tint: (i, c) => { const k = hash(i, 12); c.setRGB(0.85 + k * 0.4, 0.88 + k * 0.2, 0.8); } });
+        // 岩石：高地陡的那一面、峽口的石梁和兩座石峰、山口的碎石、潭邊、河岸、戰場上零星的小石頭、遠處的山坡
         const rocks = [], rock = (x, z, s, sink = 0.3) => rocks.push([x, groundY(x, z) - sink * s, z, r() * 6, s * (0.8 + r() * 0.6), s * (0.5 + r() * 0.45), s * (0.8 + r() * 0.6), (r() - 0.5) * 0.6, (r() - 0.5) * 0.6]);
-        for (const [hx, hy] of HILLS) for (let i = 0; i < 16; i++) { const a = r() * TAU, q = 10.5 + r() * 4.5; rock(wx(hx) + Math.cos(a) * q, wz(hy) + Math.sin(a) * q, 0.4 + r() * 0.8); }
-        for (const c of CRAG) for (let i = 0; i < 34; i++) { const a = r() * TAU, q = 0.5 + r() * 6.3; rock(HX + c[0] + Math.cos(a) * q, HZ + c[1] + Math.sin(a) * q, 0.6 + r() * 1.6); }
-        for (let i = 0; i < 18; i++) { const a = r() * TAU, q = 5 + r() * 6; rock(HX + Math.cos(a) * q, HZ + Math.sin(a) * q, 0.14 + r() * 0.2, 0.1); }
-        for (let i = 0; i < 170; i++) { const p = armP(2 + r() * 250, r() < 0.5 ? 1 : -1); if (nearFord(p[0], p[1], 9)) continue; const o = (r() < 0.5 ? -1 : 1) * (p[2] + 0.4 + r() * 3); rock(p[0] - p[4] * o, p[1] + p[3] * o, 0.35 + r() * 0.7, 0.2); }
+        for (const [hx, hy] of HILLS) { const X = wx(hx), Z = wz(hy), a0 = Math.atan2(-Z, -X); for (let i = 0; i < 9; i++) { const a = a0 + (r() - 0.5) * 1.5, q = 8 + r() * 4.5; rock(X + Math.cos(a) * q, Z + Math.sin(a) * q, 0.35 + r() * 0.8); } }
+        for (const c of KNOB) for (let i = 0; i < 30; i++) { const a = r() * TAU, q = 0.5 + r() * 7.5; rock(c[0] + Math.cos(a) * q, c[1] + Math.sin(a) * q, 0.5 + r() * 1.1); }
+        for (let i = 0; i < 46; i++) { const x = 76 + (r() - 0.5) * 9, z = lerp2(-46, 30, r()); if (river(x, z).d < 4.5) continue; rock(x, z, 0.5 + r() * 1.3); }
+        for (let i = 0; i < 16; i++) { const a = r() * TAU, q = 6.5 + r() * 5; rock(HX + Math.cos(a) * q, HZ + Math.sin(a) * q, 0.14 + r() * 0.22, 0.1); }
+        for (let i = 0; i < 30; i++) { const a = r() * TAU, q = Math.sqrt(r()) * 8.5, x = HX + Math.cos(a) * q, z = HZ + Math.sin(a) * q; rocks.push([x, groundY(x, z) - 0.03, z, r() * 6, 0.7 + r() * 0.8, 0.09, 0.6 + r() * 0.6]); }
+        for (let t = 0, n = 0; t < 600 && n < 34; t++) { const x = lerp2(74, 194, r()), z = lerp2(-54, 44, r()), q = lakeQ(x, z); if (q < 1.02 || q > 1.3) continue; rock(x, z, 0.35 + r() * 0.9, 0.25); n++; }
+        for (let i = 0; i < 190; i++) { const p = armP(DAM_S + r() * 300); if (nearFord(p[0], p[1], 9) || Math.hypot(p[0] - STEP[0], p[1] - STEP[1]) < 9) continue; const o = (r() < 0.5 ? -1 : 1) * (p[2] + 0.4 + r() * 3); rock(p[0] - p[4] * o, p[1] + p[3] * o, 0.35 + r() * 0.7, 0.2); }
+        for (let i = 0; i < 130; i++) { const x = lerp2(-70, 70, r()), z = lerp2(-88, 88, r()), rv = river(x, z); if (rv.d < rv.w + 2) continue; rock(x, z, 0.1 + r() * 0.16, 0.1); }
         for (let i = 0, n = 0; i < 3000 && n < 170; i++) { const x = lerp2(-XW + 4, XW - 4, r()), z = lerp2(-ZW + 4, ZW - 4, r()); if (!free(x, z) || heightAt(x, z) < 10) continue; rock(x, z, 1 + r() * 2.8); n++; }
         inst(new T.DodecahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: L(0x8d8577), roughness: 1, flatShading: true }), rocks, { receive: true, tint: (i, c) => c.setScalar(0.78 + hash(i, 2) * 0.4) });
-        // 蘆葦：泥淖裡、河岸邊
+        // 蘆葦：泥淖裡、河岸邊、潭邊；戰場的草地上另外撒一些矮草叢
         const blades = []; for (let i = 0; i < 7; i++) { const a = i * 0.9, q = 0.12 + (i % 3) * 0.16, hh = 1.6 + (i % 4) * 0.35; blades.push([new T.ConeGeometry(0.055, hh, 3), i % 3 ? 0x8f9a52 : 0xb5a468, M(Math.cos(a) * q, hh / 2, Math.sin(a) * q, (i % 2 ? 1 : -1) * 0.12, a, 0.1)]); }
         const reed = MD.bake(blades), rl = [];
         for (const [mx, my] of MUDS) for (let i = 0; i < 90; i++) { const a = r() * TAU, q = 3 + Math.sqrt(r()) * 10.5, x = wx(mx) + Math.cos(a) * q, z = wz(my) + Math.sin(a) * q; rl.push([x, groundY(x, z) - 0.05, z, r() * 6, 0.8 + r() * 0.7]); }
-        for (let i = 0; i < 640; i++) { const sg = r() < 0.5 ? 1 : -1, sd = r() < 0.5 ? -1 : 1, s = 16 + r() * 250, p = armP(s, sg); if (nearFord(p[0], p[1], 10) || vnoise(s * 0.07, sd * 7.3 + sg * 3.1) < 0.42) continue;
+        for (let i = 0; i < 700; i++) { const sd = r() < 0.5 ? -1 : 1, s = DAM_S + 14 + r() * 300, p = armP(s); if (nearFord(p[0], p[1], 10) || vnoise(s * 0.07, sd * 7.3) < 0.42 || Math.abs(p[0] + 126) < 5) continue;
           const o = sd * (p[2] - 0.4 + r() * 2.4), x = p[0] - p[4] * o, z = p[1] + p[3] * o; rl.push([x, Math.max(groundY(x, z), -0.4) - 0.05, z, r() * 6, 0.8 + r() * 0.8]); }
+        for (let t = 0, n = 0; t < 4000 && n < 230; t++) { const x = lerp2(74, 194, r()), z = lerp2(-54, 44, r()), q = lakeQ(x, z); if (q < 0.97 || q > 1.1 || vnoise(x * 0.11, z * 0.11) < 0.45) continue; rl.push([x, Math.max(groundY(x, z), -0.4) - 0.05, z, r() * 6, 0.8 + r() * 0.8]); n++; }
+        for (let t = 0, n = 0; t < 6000 && n < 620; t++) { const x = lerp2(-72, 72, r()), z = lerp2(-90, 90, r()), rv = river(x, z); if (rv.d < rv.w + 3 || fbm(x * 0.1 + 17, z * 0.1 - 6) < 0.47) continue; rl.push([x, groundY(x, z) - 0.03, z, r() * 6, 0.24 + r() * 0.2]); n++; }
         inst(reed, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), rl, { shadow: false });
+        // 野花：一小片一小片，白的、黃的、粉的、紫的
+        const fl = [], fci = [], fcol = [0xf4f0e4, 0xe9d25a, 0xdca4ad, 0xb39ad0].map((c) => L(c));
+        for (let pch = 0; pch < 44; pch++) { const cx = lerp2(-105, 105, r()), cz = lerp2(-112, 112, r()), ci = Math.floor(r() * 4), R0 = 2.5 + r() * 4.5;
+          for (let i = 0; i < 30; i++) { const a = r() * TAU, q = Math.sqrt(r()) * R0, x = cx + Math.cos(a) * q, z = cz + Math.sin(a) * q, rv = river(x, z), h = groundY(x, z); if (rv.d < rv.w + 3 || h < 1.6 || h > 9 || campD(x, z) < 6 || inVil(x, z) || Math.hypot(x - HX, z - HZ) < 17 || MUDS.some((m) => Math.hypot(x - wx(m[0]), z - wz(m[1])) < 14)) continue; fl.push([x, h + 0.24, z, r() * 6, 0.8 + r() * 0.7, 0.55]); fci.push(ci); } }
+        inst(new T.OctahedronGeometry(0.15, 0), new T.MeshStandardMaterial({ roughness: 1 }), fl, { shadow: false, tint: (i, c) => c.copy(fcol[fci[i]]) });
         // 泥淖的積水
         const pg = new T.CircleGeometry(1, 14); pg.rotateX(-Math.PI / 2); const pl = [];
         for (const [mx, my] of MUDS) for (let i = 0; i < 11; i++) { const a = r() * TAU, q = Math.sqrt(r()) * 10, x = wx(mx) + Math.cos(a) * q, z = wz(my) + Math.sin(a) * q; pl.push([x, groundY(x, z) + 0.07, z, r() * 6, 1 + r() * 1.8, 1, 0.7 + r() * 1.2]); }
         inst(pg, new T.MeshStandardMaterial({ color: L(0x4d4a3a), roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), pl, { shadow: false, receive: true });
+        // 村子：幾間茅屋、草垛；河邊一座棧橋、兩條船；往下游一點有一座木橋
+        const box = (w, h, d) => new T.BoxGeometry(w, h, d);
+        const hut = MD.bake([[box(4.2, 2.1, 3.2), 0xb7a27c, M(0, 1.05, 0)], [new T.ConeGeometry(3.5, 2.2, 4), 0x8f7a4a, M(0, 3.15, 0, 0, Math.PI / 4, 0, 1, 1, 0.8)], [box(0.9, 1.5, 0.12), 0x3a2c1e, M(0.5, 0.75, 1.62)], [box(0.7, 0.6, 0.12), 0x3a2c1e, M(-1.1, 1.3, 1.62)]]);
+        const huts = [[-13, 4, 0.2, 1], [-3, 8, -0.15, 1.1], [7, 5, 0.35, 1], [15, 11, -0.4, 0.9], [-9, 15, 0.5, 1], [3, 17, 0.05, 1.15], [-18, 12, 1.25, 0.9]].map(([dx, dz, ry, s]) => { const x = VIL[0] + dx, z = VIL[1] + dz; return [x, groundY(x, z) - 0.05, z, ry, s]; });
+        inst(hut, stdMat, huts, { receive: true });
+        smokeAt = [huts[1], huts[5]].map((p) => [p[0], p[1] + 4.3 * p[4], p[2]]);
+        const hay = []; for (const [dx, dz] of [[-22, -2], [-19.5, -3.2], [10, -1], [20, 3], [22.5, 4.4], [-2, 0]]) { const x = VIL[0] + dx, z = VIL[1] + dz; hay.push([x, groundY(x, z), z, r() * 6, 0.9 + r() * 0.4]); }
+        inst(MD.bake([[new T.ConeGeometry(1.25, 2.1, 8), 0xcdb565, M(0, 1.05, 0)], [new T.CylinderGeometry(1.25, 1.1, 0.5, 8), 0xbfa658, M(0, 0.25, 0)]]), stdMat, hay, { receive: true });
+        const jparts = [[box(1.7, 0.16, 10), 0x6a5236, M(0, 0.85, 0)]]; for (const sx of [-0.75, 0.75]) for (const z of [-4.6, -1.6, 1.6, 4.6]) jparts.push([new T.CylinderGeometry(0.1, 0.12, 3.6, 5), 0x4b3a26, M(sx, -0.6, z)]);
+        inst(MD.bake(jparts), stdMat, [[-104, 0, -1]], { receive: true });
+        const bridge = [[box(2.6, 0.2, 32), 0x6a5236, M(0, 2.75, 0)]]; for (const sx of [-1.2, 1.2]) { bridge.push([box(0.1, 0.1, 32), 0x4b3a26, M(sx, 3.5, 0)]); for (let z = -15; z <= 15; z += 3.75) { bridge.push([box(0.1, 0.8, 0.1), 0x4b3a26, M(sx, 3.15, z)]); bridge.push([new T.CylinderGeometry(0.15, 0.18, 6, 5), 0x4b3a26, M(sx * 0.9, -0.2, z)]); } }
+        inst(MD.bake(bridge), stdMat, [[-126, 0, -4, 0.375]], { receive: true });
+        const hull = [[new T.CylinderGeometry(0.62, 0.62, 4.6, 6), 0x5b4630, M(0, 0.12, 0, Math.PI / 2, 0, 0, 1, 1, 0.45)], [box(0.9, 0.06, 3.6), 0x7a6242, M(0, 0.3, 0)], [box(1.05, 0.5, 1.5), 0xa89668, M(0, 0.6, -0.5)]];
+        const boatG = MD.bake(hull), fisher = MD.bake([...hull, [new T.CylinderGeometry(0.15, 0.2, 0.95, 6), 0x66788a, M(0, 0.8, 1.45)], [new T.SphereGeometry(0.15, 6, 5), 0xd7b28a, M(0, 1.4, 1.45)], [new T.ConeGeometry(0.36, 0.22, 8), 0xc9b77a, M(0, 1.6, 1.45)], [new T.CylinderGeometry(0.025, 0.025, 3.6, 4), 0x8a6f48, M(0.5, 1.1, 1.9, 0.5, 0, 0.25)]]);
+        boats = [[118, -12, 0.7, 1], [136, 5, 2.2, 1], [152, 15, -0.6, 1], [-106.4, -5.6, 0.1, 0], [-101.6, -6.2, -0.2, 0]].map(([x, z, ry, lake], i) => { const o = new T.Mesh(lake ? fisher : boatG, stdMat); o.position.set(x, 0, z); o.rotation.order = "YXZ"; o.rotation.y = ry; o.scale.setScalar(1.25); o.castShadow = true; root.add(o); return { o, lake, gy: heightAt(x, z), ph: i * 1.7 }; });
+        // 水鳥：幾隻白鷺繞著潭面、河灣飛（翅膀在頂點著色器裡拍）
+        { const P = [0, 0, -0.55, 0.13, 0, 0.1, 0, 0.06, 0.5, 0, 0, -0.55, 0, 0.06, 0.5, -0.13, 0, 0.1, 0, 0.03, -0.2, 1.5, 0.03, 0.05, 0, 0.03, 0.28, 0, 0.03, -0.2, 0, 0.03, 0.28, -1.5, 0.03, 0.05], A = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1];
+          const bg = new T.BufferGeometry(); bg.setAttribute("position", new T.Float32BufferAttribute(P, 3)); bg.setAttribute("aW", new T.Float32BufferAttribute(A, 1));
+          birdMat = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { uT: { value: 0 } },
+            vertexShader: "attribute float aW; uniform float uT; void main(){ vec3 p=position; float ph=(instanceMatrix[1][1]-1.6)*300.0; float f=sin(uT*6.5+ph); p.y+=aW*0.8*f; p.x*=1.0-aW*0.2*(0.5-0.5*f); gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.0); }",
+            fragmentShader: "void main(){ gl_FragColor=vec4(0.93,0.93,0.9,1.0); }" });
+          birdIM = new T.InstancedMesh(bg, birdMat, BIRDS.length); birdIM.frustumCulled = false; root.add(birdIM); }
       }
-      const DAM_S = 8, SURGE_A = 2, SURGE_B = 104, SURGE_V = 24, SURGE_END = 290;
-      function buildDam() { // 兩個泉眼出口的沙囊：築到一半放一半，築成全放
-        damGrp = new T.Group(); const d = [], r = rnd(3), p = armP(DAM_S, 1), nx = -p[4], nz = p[3], ry = -Math.atan2(nz, nx);
-        for (let row = 0; row < 4; row++) for (let i = 0; i < 7 - row; i++) for (const sg of [1, -1]) { const o = (i - (6 - row) / 2) * 1.3, x = p[0] - HX + nx * o, z = p[1] - HZ + nz * o;
-          d.push([HX + sg * x + (r() - 0.5) * 0.3, -0.8 + row * 0.6, HZ + sg * z + (r() - 0.5) * 0.3, ry + (r() - 0.5) * 0.3, 0.95, 0.42, 0.62]); }
+      function birdTick(t) { for (let i = 0; i < BIRDS.length; i++) { const b = BIRDS[i], a = t * b[5] + b[6], sg = b[5] > 0 ? 1 : -1; dObj.position.set(b[0] + Math.cos(a) * b[2], b[4] + 1.2 * Math.sin(t * 0.5 + b[6] * 3), b[1] + Math.sin(a) * b[3]);
+          dObj.rotation.set(0, Math.atan2(sg * b[2] * Math.sin(a), -sg * b[3] * Math.cos(a)), 0); dObj.scale.set(1.6, 1.6 + i * 0.01, 1.6); dObj.updateMatrix(); birdIM.setMatrixAt(i, dObj.matrix); } birdIM.instanceMatrix.needsUpdate = true; birdMat.uniforms.uT.value = t % 600; }
+      const SURGE_A = DAM_S + 2, SURGE_B = DAM_S + 136, SURGE_V = 26, SURGE_END = DAM_S + 330;
+      function buildDam() { // 峽口的沙囊：一層一層往上堆，築到一半放下面幾層，築成全放
+        damGrp = new T.Group(); const d = [], r = rnd(3), p = armP(DAM_S), nx = -p[4], nz = p[3], ry = -Math.atan2(nz, nx);
+        for (let row = 0; row < 7; row++) for (let lay = 0; lay < 2; lay++) { const n = 4 + Math.ceil(row * 0.7) - lay; for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 1.3, a = (lay - 0.5) * 1.15;
+          d.push([p[0] + nx * o + p[3] * a + (r() - 0.5) * 0.3, -0.75 + row * 0.55, p[1] + nz * o + p[4] * a + (r() - 0.5) * 0.3, ry + (r() - 0.5) * 0.3, 0.95, 0.42, 0.62]); } }
         const im = inst(new T.SphereGeometry(1, 8, 6), new T.MeshStandardMaterial({ color: L(0xb59c6a), roughness: 1 }), d, { parent: damGrp }); damGrp.userData.im = im; damGrp.userData.n = d.length; damGrp.userData.d = d; damGrp.userData.rr = d.map(() => r()); damGrp.visible = false; root.add(damGrp); }
       // 沙囊被大水沖散（k：0 還在原位，1 沖走不見）；k = 0 就是放回原位
-      function damBags(k) { const im = damGrp.userData.im, D = damGrp.userData.d, R = damGrp.userData.rr;
-        for (let i = 0; i < D.length; i++) { const p = D[i], sg = i % 2 ? -1 : 1, f = armP(DAM_S, sg), e = clamp((k - R[i] * 0.3) / 0.7, 0, 1), dist = e * e * (16 + 22 * R[i]);
+      function damBags(k) { const im = damGrp.userData.im, D = damGrp.userData.d, R = damGrp.userData.rr, f = armP(DAM_S + 4);
+        for (let i = 0; i < D.length; i++) { const p = D[i], e = clamp((k - R[i] * 0.3) / 0.7, 0, 1), dist = e * e * (16 + 22 * R[i]);
           dObj.position.set(p[0] + f[3] * dist, p[1] + Math.sin(e * Math.PI) * 1.6 - e * 1.4, p[2] + f[4] * dist); dObj.rotation.set(e * 5 * R[i], p[3] + e * 3, e * 4 * (R[i] - 0.5)); const sc = 1 - e; dObj.scale.set(p[4] * sc, p[5] * sc, p[6] * sc); dObj.updateMatrix(); im.setMatrixAt(i, dObj.matrix); }
         im.instanceMatrix.needsUpdate = true; damGrp.userData.gone = k >= 1; }
       function buildFog() { // 看不到的地方罩一層暗色
@@ -5077,21 +5177,24 @@ var qrcode = function() {
         for (const [fx, fy] of FORDS) add("渡口", wx(fx), wz(fy) + 3, 1, "", "ford");
         for (const [dx, dy] of DEEP) add("深水", wx(dx), wz(dy) + 3, 1, "", "deep");
         add("上游山口", HX, HZ + 7, 4.5, "", "head");
-        for (const [hx, hy] of HILLS) add("高地", wx(hx), wz(hy) + 11, 9, "", "hill");
+        for (const [hx, hy] of HILLS) add("高地", wx(hx), wz(hy) + 11, 6, "", "hill");
         for (const [mx, my] of MUDS) add("泥淖", wx(mx), wz(my) + 11, 2, "", "mud");
-        for (const sg of [1, -1]) { const p = armP(94, sg); add("澄水", p[0], p[1], 2, "big", "river"); }
-        add("泉山", HX, HZ - 4, 21, "big", "mount"); add("藍軍大營", 0, CAMPZ, 17, "big", "camp"); add("紅軍大營", 0, -CAMPZ, 17, "big", "camp"); }
+        { const p = armP(DAM_S + 222); add("澄水", p[0], p[1], 2, "big", "river"); }
+        add("澄潭", 128, -4, 3, "big", "lake"); add("藍軍大營", 0, CAMPZ, 17, "big", "camp"); add("紅軍大營", 0, -CAMPZ, 17, "big", "camp"); }
+      let damPiling = false;
+      // 澄潭的水位跟著堰走：沙囊堆到一半漲一點，堰築成就積滿；決水之後往下洩，大水退了才落回平常的高度
+      function lakeGoal(now) { lakeTarget = surge || waterKind === "flood" ? LK.flood : waterKind === "low" ? LK.low : damPiling ? LK.pile : LK.norm; if (now) lakeLevel = lakeTarget; }
       function setWater(kind, now) { waterKind = kind; if (now) { surge = null; floodAmt = kind === "flood" ? 1 : 0; }
         if (!(kind === "flood" && surge)) { waterTarget = WL[kind]; if (now) waterLevel = waterTarget;
           if (waterMesh) { waterMesh.material.color.copy(L(kind === "flood" ? COL.flood : kind === "low" ? COL.low : COL.water)); waterMesh.material.opacity = kind === "flood" ? 0.95 : 0.8; } }
+        lakeGoal(now);
         for (const p of places) if (p.tag === "ford" || p.tag === "deep") { const t = kind === "flood" ? "大水" : kind === "low" ? (p.tag === "deep" ? "水淺" : "渡口") : p.text; if (p.el.textContent !== t) p.el.textContent = t; } }
-      let damPiling = false;
       function setTerrain(map) { const rv = map && map.river || {}, kind = rv.flood ? "flood" : rv.low ? "low" : "norm";
         if (kind !== waterKind) { if (kind === "flood") { if (surge) surge.go = true; else floodAmt = 1; } else if (surge && !surge.ext) surge = null; setWater(kind); }
-        const built = !!rv.built; damGrp.visible = (built || !!damPiling) && !damGrp.userData.gone; damGrp.userData.im.count = built ? damGrp.userData.n : Math.round(damGrp.userData.n * 0.45); }
+        const built = !!rv.built; damGrp.visible = (built || !!damPiling || !!damGrp.userData.force) && !damGrp.userData.gone; damGrp.userData.im.count = built || damGrp.userData.force ? damGrp.userData.n : Math.round(damGrp.userData.n * 0.45); lakeGoal(); }
 
       // ---------- 鏡頭 ----------
-      const cam = { tx: 0, tz: 0, yaw: 0, pitch: 0.95, dist: 230 }, home2 = { tx: 0, tz: 0, yaw: 0, pitch: 0.95, dist: 230 }, view = { flip: false, me: null };
+      const cam = { tx: 5, tz: 0, yaw: 0, pitch: 0.95, dist: 230 }, home2 = { tx: 5, tz: 0, yaw: 0, pitch: 0.95, dist: 230 }, view = { flip: false, me: null };
       const DMIN = 15;
       function camPose(flat) { const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), near = flat ? 0 : 1 - sstep(70, 150, cam.dist), ty = near > 0 ? (Math.max(groundY(cam.tx, cam.tz), 0) + 1.6) * near : 0;
         camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, ty + sp * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
@@ -5099,10 +5202,10 @@ var qrcode = function() {
         camera.lookAt(cam.tx, ty, cam.tz); return ty; }
       const v3 = new T.Vector3();
       function applyOffset() { if (cine || !W || !H) { camera.clearViewOffset(); return; } camera.setViewOffset(W, H, cover.x / 2, cover.y / 2, W, H); }
-      function fit() { if (!W || !H) return; const keep = { ...cam }; home2.yaw = view.flip ? Math.PI : 0; home2.tx = 0; home2.tz = 0; home2.pitch = W / H > 1.15 ? 0.9 : 1.02;
+      function fit() { if (!W || !H) return; const keep = { ...cam }; home2.yaw = view.flip ? Math.PI : 0; home2.tx = 5; home2.tz = 0; home2.pitch = W / H > 1.15 ? 0.9 : 1.02;
         const mx = 0.93 * (W - cover.x) / W, my = 0.9 * (H - cover.y) / H; let d = 120;
         applyOffset(); camera.updateProjectionMatrix(); for (let it = 0; it < 60; it++) { Object.assign(cam, home2, { dist: d }); camPose(true); camera.updateMatrixWorld(); let ok = true;
-          for (const [x, z, y] of [[-70, -86, 0], [70, -86, 0], [-70, 86, 0], [70, 86, 0], [-70, -86, 12], [70, -86, 12]]) { v3.set(x, y, z).project(camera); if (Math.abs(v3.x + cover.x / W) > mx || Math.abs(v3.y - cover.y / H) > my) ok = false; }
+          for (const [x, z, y] of [[-69, -86, 0], [79, -86, 0], [-69, 86, 0], [79, 86, 0], [-69, -86, 12], [79, -86, 12]]) { v3.set(x, y, z).project(camera); if (Math.abs(v3.x + cover.x / W) > mx || Math.abs(v3.y - cover.y / H) > my) ok = false; }
           if (ok) break; d *= 1.045; }
         home2.dist = Math.max(d, 151); Object.assign(cam, keep); }
       let camLock = false;
@@ -5116,7 +5219,7 @@ var qrcode = function() {
       let onTap = null;
       const DMAX = () => Math.max(380, home2.dist * 1.3);
       { const pts = new Map(); let last = null, down = null;
-        const pan = (dx, dy) => { const k = cam.dist / H * 1.1, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); cam.tx = clamp(cam.tx - (dx * c + dy * s) * k, -120, 120); cam.tz = clamp(cam.tz - (-dx * s + dy * c) * k, -150, 150); };
+        const pan = (dx, dy) => { const k = cam.dist / H * 1.1, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); cam.tx = clamp(cam.tx - (dx * c + dy * s) * k, -150, 175); cam.tz = clamp(cam.tz - (-dx * s + dy * c) * k, -150, 150); };
         canvas.addEventListener("contextmenu", (e) => e.preventDefault());
         canvas.addEventListener("pointerdown", (e) => { if (cine) return; canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY, e.button]); last = null; down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
         canvas.addEventListener("pointermove", (e) => { if (!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY, p[2]]);
@@ -5172,8 +5275,8 @@ var qrcode = function() {
         const showU = t >= SHOTS[2].t[0]; for (const id of Object.keys(G)) { setVis(G[id], showU && G[id].show); G[id].label.style.display = "none"; }
         for (const p of places) p.el.style.display = sh.tag && sh.tag.includes(p.tag) ? "" : "none";
         for (const e of extra) e.el.style.display = "none";
-        // 囊沙壅水的示範：沙囊一袋袋堆起來，下游水位跟著降
-        if (sh.dam) { damGrp.visible = true; damGrp.userData.im.count = Math.round(damGrp.userData.n * clamp(k0 * 1.6, 0.1, 1)); if (k0 > 0.6 && waterKind !== "low") setWater("low"); }
+        // 囊沙壅水的示範：沙囊一層層堆起來，山裡的潭水往上漲，下游水位跟著降
+        if (sh.dam) { damGrp.visible = true; if (damGrp.userData.gone) damBags(0); damGrp.userData.im.count = Math.round(damGrp.userData.n * clamp(k0 * 2.4, 0.1, 1)); if (k0 > 0.3 && waterKind !== "low") setWater("low"); }
         else { damGrp.visible = false; if (waterKind !== "norm") setWater("norm", true); }
         setFog(sh.fog ? DEMOVIS : null);
         return cinLook;
@@ -5195,10 +5298,16 @@ var qrcode = function() {
         waterMesh.position.y = waterLevel; rippleTex.offset.x += dt * 0.03; rippleTex.offset.y += dt * 0.008;
         for (const f of fordMarks) { f.position.y = waterLevel + 0.08; f.material.opacity = 0.15 * (1 - floodAmt) * (0.85 + 0.15 * Math.sin(t * 2 + f.position.x)); }
         if (surge) { if (!surge.ext || surge.go) surge.s += dt * SURGE_V;
-          surge.pt = (surge.pt || 0) + dt; let np = 0; while (surge.pt > 0.03 && np++ < 3) { surge.pt -= 0.03; if (surge.s < 240) for (const sg of [1, -1]) { const p = armP(Math.max(0, surge.s - 4 + Math.random() * 4), sg), o = (Math.random() - 0.5) * 2 * (p[2] + 1.5); puff(p[0] - p[4] * o, WL.flood + 0.9 + Math.random() * 1.2, p[1] + p[3] * o, 2.8 + Math.random() * 2.6, 0.45 + Math.random() * 0.45, 1, 3 + Math.random() * 4); } }
-          if (surge.pt > 0.03) surge.pt = 0;
-          if (surge.s > SURGE_END) { surge = null; if (waterKind === "flood") setWater("flood"); } }
-        if (burst) { burst.t += dt; damBags(Math.min(1, burst.t / 1.5)); if (burst.t < 0.5) for (const sg of [1, -1]) { const p = armP(DAM_S + Math.random() * 4, sg); puff(p[0] + (Math.random() - 0.5) * 5, 1 + Math.random() * 2, p[1] + (Math.random() - 0.5) * 5, 3.5 + Math.random() * 3, 0.6 + Math.random() * 0.5, 1, 5 + Math.random() * 5); } if (burst.t >= 1.5) burst = null; }
+          surge.pt = (surge.pt || 0) + dt; let np = 0; while (surge.pt > 0.02 && np++ < 4) { surge.pt -= 0.02; if (surge.s < DAM_S + 250) { const p = armP(Math.max(DAM_S, surge.s - 4 + Math.random() * 4)), o = (Math.random() - 0.5) * 2 * (p[2] + 1.5); puff(p[0] - p[4] * o, WL.flood + 0.9 + Math.random() * 1.2, p[1] + p[3] * o, 2.8 + Math.random() * 2.6, 0.45 + Math.random() * 0.45, 1, 3 + Math.random() * 4); } }
+          if (surge.pt > 0.02) surge.pt = 0;
+          if (surge.s > SURGE_END) { surge = null; if (waterKind === "flood") setWater("flood"); else lakeGoal(); } }
+        if (burst) { burst.t += dt; damBags(Math.min(1, burst.t / 1.5)); if (burst.t < 0.9) for (let i = 0; i < 2; i++) { const p = armP(DAM_S + Math.random() * 7); puff(p[0] + (Math.random() - 0.5) * 5, 1 + Math.random() * 2.5, p[1] + (Math.random() - 0.5) * 5, 3.5 + Math.random() * 3, 0.6 + Math.random() * 0.5, 1, 5 + Math.random() * 5); } if (burst.t >= 1.5) burst = null; }
+        // 澄潭的水位、山澗、船、水鳥、炊煙
+        if (Math.abs(lakeLevel - lakeTarget) > 0.003) lakeLevel += clamp(lakeTarget - lakeLevel, -dt * 0.6, dt * (cine ? 0.8 : 0.34));
+        lakeMesh.position.y = lakeLevel + 0.02; fallMat.uniforms.uT.value = t % 600;
+        for (const b of boats) { b.o.position.y = (b.lake ? lakeLevel : Math.max(waterLevel, b.gy + 0.3)) - 0.03 + 0.05 * Math.sin(t * 1.3 + b.ph); b.o.rotation.z = 0.035 * Math.sin(t * 1.1 + b.ph); }
+        birdTick(t);
+        smokeT += dt; if (smokeT > 0.28) { smokeT = 0; for (const s of smokeAt) puff(s[0] + (Math.random() - 0.5) * 0.4, s[1], s[2] + (Math.random() - 0.5) * 0.4, 2.2 + Math.random() * 1.2, 2.6 + Math.random(), 0, 1.7); }
         { const on = !!surge || waterKind === "flood"; floodAmt += clamp((on ? 1 : 0) - floodAmt, -dt / 1.6, dt / 0.2); floodMesh.visible = floodAmt > 0.004;
           if (floodMesh.visible) { const u = floodMesh.material.uniforms; u.uFront.value = surge ? surge.s : 1e6; u.uAmt.value = floodAmt; u.uBase.value = waterLevel; u.uT.value = t % 120; } }
         // 旗：風一陣一陣吹，旗面從桿子往外越飄越大，旗尾往下垂；垂掛的帥旗下襬來回擺
@@ -5233,14 +5342,14 @@ var qrcode = function() {
         tags(v) { tagsOn = v === void 0 ? !tagsOn : v; return tagsOn; },
         onTap(f) { onTap = f; },
         // 洪峰沖到 (x, y) 這一點的時刻（0～1，對應腳本的 floodK），以及那裡往下游的方向（換算成格子）
-        floodAt(x, y) { const rv = river(wx(x), wz(y)), s = rv.s, p = armP(s, rv.sg); return { k: clamp((s + 3 - SURGE_A) / (SURGE_B - SURGE_A), 0, 0.97), dx: p[3] * 30 / CS, dy: -p[4] * 30 / RS }; },
+        floodAt(x, y) { const rv = river(wx(x), wz(y)), s = rv.s, p = armP(s); return { k: clamp((s + 3 - SURGE_A) / (SURGE_B - SURGE_A), 0, 0.97), dx: p[3] * 30 / CS, dy: -p[4] * 30 / RS }; },
         // 把一回合演出來：沿用平面版的演出腳本（同一套時間、標示），每一格改畫到立體場景上
         async play(last, post, base = {}, ctl) { playing = true; try { await playRound3({ draw: (o) => api.draw(o) }, last, post, base, ctl); } finally { playing = false; }
           api.draw({ ...base, map: last.log.map1 || base.map, units: Object.values(post).filter((u) => u.alive) }); },
         intro: startCine, demo(v) { demoOn = !v ? null : v === "fight" ? DEMOF : typeof v === "object" ? { map: MAP, units: v } : DEMO; if (demoOn) syncUnits(demoOn); else if (lastO) syncUnits(lastO); },
         // 檢查動作用：walk＝原地踏步跑，fight＝交戰，其他＝停
         act(m) { for (const id of Object.keys(G)) { G[id].act = m === "walk" ? "walk" : null; if (m === "fight") G[id].fight = { BL: "RR", RR: "BL", BM: "RM", RM: "BM", BR: "RL", RL: "BR" }[id]; else if (m !== "walk") G[id].fight = null; } },
-        _dbg: () => ({ surge: surge && +surge.s.toFixed(1), floodAmt: +floodAmt.toFixed(2), wk: waterKind, fogVisible: fogMesh.visible, fogKey, cine: cine && cine.t, W, H, cover, cam: { ...cam }, home: { ...home2 }, water: waterLevel, qual, units: Object.keys(G).map((id) => [id, G[id].show, G[id].n]), perf, progs: renderer.info.programs.filter((p) => p.diagnostics).map((p) => [p.name, p.diagnostics.programLog, p.diagnostics.vertexShader.log, p.diagnostics.fragmentShader.log]), dvis: [dustPts.visible, dustPts.parent === dyn, dyn.visible, dustPts.geometry.attributes.position.count], dust: [Array.from({ length: NP }, (_, i) => fx.v[i * 6 + 3] > 0 ? 1 : 0).reduce((a, b) => a + b, 0), fx.arr.filter((a) => a.on).length, dustPts.material.uniforms.uK.value, Array.from(dustPts.geometry.attributes.aS.array.slice(0, 9)).map((v) => +v.toFixed(2)), Array.from(dustPts.geometry.attributes.position.array.slice(0, 6)).map((v) => +v.toFixed(1))], tri: renderer.info.render.triangles, calls: renderer.info.render.calls }),
+        _dbg: () => ({ lake: [+lakeLevel.toFixed(2), lakeTarget], damS: +DAM_S.toFixed(1), surge: surge && +surge.s.toFixed(1), floodAmt: +floodAmt.toFixed(2), wk: waterKind, fogVisible: fogMesh.visible, fogKey, cine: cine && cine.t, W, H, cover, cam: { ...cam }, home: { ...home2 }, water: waterLevel, qual, units: Object.keys(G).map((id) => [id, G[id].show, G[id].n]), perf, progs: renderer.info.programs.filter((p) => p.diagnostics).map((p) => [p.name, p.diagnostics.programLog, p.diagnostics.vertexShader.log, p.diagnostics.fragmentShader.log]), dvis: [dustPts.visible, dustPts.parent === dyn, dyn.visible, dustPts.geometry.attributes.position.count], dust: [Array.from({ length: NP }, (_, i) => fx.v[i * 6 + 3] > 0 ? 1 : 0).reduce((a, b) => a + b, 0), fx.arr.filter((a) => a.on).length, dustPts.material.uniforms.uK.value, Array.from(dustPts.geometry.attributes.aS.array.slice(0, 9)).map((v) => +v.toFixed(2)), Array.from(dustPts.geometry.attributes.position.array.slice(0, 6)).map((v) => +v.toFixed(1))], tri: renderer.info.render.triangles, calls: renderer.info.render.calls }),
         destroy() { alive = false; renderer.dispose(); host.innerHTML = ""; }
       };
       // 開機
@@ -5252,7 +5361,8 @@ var qrcode = function() {
       if (hp.demo) api.demo(hp.demo); if (hp.act) api.act(hp.act);
       if (hp.tags === "0") tagsOn = false;
       // 檢查決水畫面用：#flood=0.4 把洪峰停在四成的位置；#flood=go 從頭沖一次
-      if (hp.flood !== undefined) { damGrp.visible = true; if (hp.flood === "go") { surge = { s: SURGE_A }; burst = { t: 0 }; } else { surge = { s: lerp2(SURGE_A, SURGE_B, +hp.flood), ext: true }; damBags(1); } }
+      if (hp.lake !== undefined) { lakeLevel = lakeTarget = +hp.lake; damGrp.visible = damGrp.userData.force = true; lakeGoal = () => {}; }
+      if (hp.flood !== undefined) { damGrp.visible = true; lakeLevel = LK.low; if (hp.flood === "go") { surge = { s: SURGE_A }; burst = { t: 0 }; } else { surge = { s: lerp2(SURGE_A, SURGE_B, +hp.flood), ext: true }; damBags(1); } }
       if (hp.ui === "0") { const st = document.createElement("style"); st.textContent = "#panel,.cwtool,#top,header{display:none!important}"; document.head.appendChild(st); }
       requestAnimationFrame(tick);
       const atHome = !new URLSearchParams(location.search).get("role");
@@ -6325,7 +6435,7 @@ var qrcode = function() {
     hill: `<b>高地</b>：守在上面的一軍防守 ×${P.hillDef}（《孫子・軍爭》「高陵勿向」：敵人佔了高地，不要仰攻）。要打它，從側面、背後打，或引它下來。`,
     mud: `<b>泥淖</b>：戰車陷在裡面、或衝進去打裡面的敵軍，戰力 ×${P.mudCar}；步卒不受影響（《六韜・戰車》「車貴知地形」）。`,
     wood: `<b>樹林</b>：部隊不能進去。可以用來擋住側面；但被打退時，樹林也會擋住退路，退路都被擋住就潰散。樹林只會出現在兩翼和中線兩側，不會擋在三軍開局的正前方。`,
-    river: `<b>河與渡口</b>（只有河川地圖才有）：深水過不去，只能從<b>渡口</b>涉水過河，而且要在水裡待一整回合。<b>在水中</b>的一軍攻擊 ×${P.fordAtk}、防守 ×${P.fordDef}，被打退就站不住腳、直接潰散（《孫子・行軍》「客絕水而來，勿迎之於水內，令半濟而擊之，利」）。上岸後的第一回合是<b>未陳</b>（陣還沒列好），防守 ×${P.wetDef}。打贏了的一軍不會追進水裡。<b>背水</b>：背後是深水的一軍被打退，無路可退就潰散。<br><b>潛渡與佯渡</b>：<b>在水裡的一軍，對岸看不到</b>，除非對方有一軍正對著它（前後左右相鄰）；畫面上只會在上一次看到它的地方留下「去向不明」。站在岸邊的一軍下「固守原地」時可以同時<b>佯渡</b>：人沒有動，但對岸一樣看不到它，分不出它是真的下水了、還是假的（笠澤之戰，越軍在上下游擊鼓佯渡，主力從中段潛涉；韓信陳船臨晉，卻從夏陽偷渡）。走進一個看起來是空的渡口，如果裡面其實有敵軍，就會變成攻擊它。<br><b>上游山口</b>：戰場正中央有一座石山，泉水從山的兩側湧出，一股向西、一股向東，流成兩段河；兩股泉水之間的山口是陸地，不必涉水就能通過；它在中線上，離雙方一樣遠，一次只站得下一軍。` + (CUR_MAP && CUR_MAP.river && CUR_MAP.river.dam && CUR_MAP.river.dam.side ? `<br><b>堰與決水</b>（只有「濰水」這張地圖）：一方事先在上游用沙囊把河壅住，下游水淺、處處可以涉水。這一方只要有一軍守在<b>堰口</b>，整局可以下一次<b>決水</b>令。大水在那一回合<b>結束時</b>才沖下來：那時候還在水裡的部隊，不分敵我全部被沖走；之後 ${P.floodRounds} 回合整條河都是深水，已經過河的回不來、還沒過河的過不去；大水退了渡口才恢復。所以決水要用猜的：太早，對方還沒下水；太晚，對方已經上岸。<b>誘敵半渡</b>：讓一軍先下水當餌，對方從正面來打它（想半濟而擊）的那一回合，對它下「後撤・佯退」，對方會撲空、追進水裡；同一回合決水，就把追進來的那一軍沖走（《史記・淮陰侯列傳》濰水之戰：韓信「引軍半渡，擊龍且，詳（佯）不勝，還走」，龍且追渡，韓信再決壅囊）。` : "")
+    river: `<b>河與渡口</b>（只有河川地圖才有）：深水過不去，只能從<b>渡口</b>涉水過河，而且要在水裡待一整回合。<b>在水中</b>的一軍攻擊 ×${P.fordAtk}、防守 ×${P.fordDef}，被打退就站不住腳、直接潰散（《孫子・行軍》「客絕水而來，勿迎之於水內，令半濟而擊之，利」）。上岸後的第一回合是<b>未陳</b>（陣還沒列好），防守 ×${P.wetDef}。打贏了的一軍不會追進水裡。<b>背水</b>：背後是深水的一軍被打退，無路可退就潰散。<br><b>潛渡與佯渡</b>：<b>在水裡的一軍，對岸看不到</b>，除非對方有一軍正對著它（前後左右相鄰）；畫面上只會在上一次看到它的地方留下「去向不明」。站在岸邊的一軍下「固守原地」時可以同時<b>佯渡</b>：人沒有動，但對岸一樣看不到它，分不出它是真的下水了、還是假的（笠澤之戰，越軍在上下游擊鼓佯渡，主力從中段潛涉；韓信陳船臨晉，卻從夏陽偷渡）。走進一個看起來是空的渡口，如果裡面其實有敵軍，就會變成攻擊它。<br><b>上游山口</b>：澄水從東邊的山裡流出來，山裡有一口深潭，潭水從一道很窄的峽口流出山；峽口旁的石臺就是山口，是陸地，不必涉水就能通過；它在中線上，離雙方一樣遠，一次只站得下一軍。` + (CUR_MAP && CUR_MAP.river && CUR_MAP.river.dam && CUR_MAP.river.dam.side ? `<br><b>堰與決水</b>（只有「濰水」這張地圖）：一方事先在上游用沙囊把河壅住，下游水淺、處處可以涉水。這一方只要有一軍守在<b>堰口</b>，整局可以下一次<b>決水</b>令。大水在那一回合<b>結束時</b>才沖下來：那時候還在水裡的部隊，不分敵我全部被沖走；之後 ${P.floodRounds} 回合整條河都是深水，已經過河的回不來、還沒過河的過不去；大水退了渡口才恢復。所以決水要用猜的：太早，對方還沒下水；太晚，對方已經上岸。<b>誘敵半渡</b>：讓一軍先下水當餌，對方從正面來打它（想半濟而擊）的那一回合，對它下「後撤・佯退」，對方會撲空、追進水裡；同一回合決水，就把追進來的那一軍沖走（《史記・淮陰侯列傳》濰水之戰：韓信「引軍半渡，擊龍且，詳（佯）不勝，還走」，龍且追渡，韓信再決壅囊）。` : "")
   });
   // 有河的地圖：這一局怎麼分勝負
   var damGoal = (map) => !map || !map.river || !map.river.dam || !map.river.dam.side ? "" : `<br><b>上游有堰</b>：${map.river.dam.side === "B" ? "藍軍" : "紅軍"}事先用沙囊把上游壅住了，所以下游水淺、處處可以涉水。${map.river.dam.side === "B" ? "藍軍" : "紅軍"}只要有一軍守在<b>堰口</b>，整局可以下一次<b>決水</b>令：大水立刻沖下來，那時已經在水裡的部隊不分敵我全部沖走，之後 ${P.floodRounds} 回合整條河過不去。想把對方引進水裡，可以派一軍下水當餌，對方從正面來打時下「後撤・佯退」，它會追進水裡，下一回合一開始就決水。`;
@@ -6336,7 +6446,7 @@ var qrcode = function() {
     wood: `<b>樹林</b>：不能進去；被打退時也會擋住退路。`,
     river: `<b>河（深水）</b>：過不去；被打退時背後是河，就無路可退而潰散（背水）。`,
     dam: `<b>堰</b>：上游用沙囊壅水的地方，過不去。守住旁邊的<b>堰口</b>才能決水。`,
-    head: `<b>上游山口</b>：兩股泉水從石山湧出來的地方，夾在兩個泉眼中間。是陸地，不必涉水就能通過；在中線上，離雙方一樣遠，一次只站得下一軍；地勢險，守在山口的一軍防守 ×${P.headDef}。`,
+    head: `<b>上游山口</b>：澄水從東邊山裡流出來的地方，峽口很窄，山裡的潭水都從這裡出來。是陸地，不必涉水就能通過；在中線上，離雙方一樣遠，一次只站得下一軍；地勢險，守在山口的一軍防守 ×${P.headDef}。`,
     ford: `<b>渡口</b>：可以涉水過河，但要在水裡待一整回合。在水中攻擊 ×${P.fordAtk}、防守 ×${P.fordDef}，被打退就直接潰散；上岸後第一回合「未陳」，防守 ×${P.wetDef}。打贏了不會追進水裡。<b>水裡的部隊對岸看不到</b>（除非有一軍正對著它）；岸邊的一軍固守時可以<b>佯渡</b>，讓對岸以為它下水了。`
   });
   // 指揮方式（三種可切換）和「為什麼有指揮限制」的說明
@@ -7112,7 +7222,7 @@ var qrcode = function() {
     return `<div class="card"><h3>史實對照：濰水之戰（漢四年，西元前 203 年）　韓信　對　龍且</h3><p class="sub">藍色是西岸的漢軍，紅色是東岸的齊楚聯軍，深藍色是大水；虛線是佯退。示意圖不按比例。</p><div class="wsmap">${svg}</div>
     <ol class="rep"><li>韓信夜裡派人到上游河面狹窄的地方，用一萬多個沙囊把濰水堵住，下游水位下降。</li><li>漢軍涉水過河，攻擊東岸的龍且。</li><li>假裝打不贏，退回西岸（誘敵）。</li><li>龍且說「固知信怯也」，率軍涉水追擊。</li><li>龍且帶著前鋒過了河，後面的還在渡。韓信叫人決開沙囊：大水沖下來，水裡的被沖走，「龍且軍大半不得渡」，楚軍被隔在東西兩岸。</li><li>漢軍全軍回頭，急擊已經過河、退路被切斷的楚軍，殺龍且；留在東岸的楚軍沒有主將，潰散（「龍且水東軍散走」）。</li></ol>
     <p class="sub">依據：《史記・淮陰侯列傳》；《中國歷代戰爭史》第三冊第五卷第七章，頁 73、附圖三–九〇。</p>
-    <p>和這一局對照：澄水之役的<b>上游山口</b>，相當於韓信壅水的地方。濰水之戰裡上游在漢軍手上；這一局的山口在兩軍中間，誰先佔住是誰的。</p></div>`;
+    <p>和這一局對照：澄水之役的<b>上游山口</b>，相當於韓信壅水的地方。濰水之戰裡上游在漢軍手上；這一局的山口在戰場東邊，離兩軍一樣遠，誰先佔住是誰的。</p></div>`;
   }
   function finalHtml(fin) {
     const v = fullView(fin.S), keys = [];
