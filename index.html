@@ -5207,7 +5207,7 @@ var qrcode = function() {
         for (const [hx, hy] of HILLS) add("高地", wx(hx), wz(hy) + 11, 6, "", "hill");
         for (const [mx, my] of MUDS) add("泥淖", wx(mx), wz(my) + 11, 2, "", "mud");
         { const p = armP(DAM_S + 222); add("澄水", p[0], p[1], 2, "big", "river"); }
-        add("澄潭", 128, -4, 3, "big", "lake"); add("藍軍大營", 0, CAMPZ, 17, "big", "camp"); add("紅軍大營", 0, -CAMPZ, 17, "big", "camp"); }
+        add("澄潭", 128, -4, 3, "big", "lake"); add("藍軍本陣", 0, CAMPZ, 17, "big", "camp"); add("紅軍本陣", 0, -CAMPZ, 17, "big", "camp"); }
       let damPiling = false;
       // 澄潭的水位跟著堰走：沙囊堆到一半漲一點，堰築成就積滿；決水之後往下洩，大水退了才落回平常的高度
       function lakeGoal(now) { lakeTarget = surge || waterKind === "flood" ? LK.flood : waterKind === "low" ? LK.low : damPiling ? LK.pile : LK.norm; if (now) lakeLevel = lakeTarget; }
